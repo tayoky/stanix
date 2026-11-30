@@ -119,22 +119,17 @@ static int elf_load_segment(vmm_t *space, Elf_Phdr *prog_header, uintptr_t base)
 	return 0;
 }
 
-int elf_exec(vfs_fd_t *file, int argc, char **argv, int envc, char **envp, uintptr_t base, size_t depth, vfs_fd_t *interpret) {
+int elf_exec(exec_t *exec, vfs_fd_t *file, uintptr_t base, vfs_fd_t *interpret) {
 	int ret = 0;
 
 	// first read the header
 	Elf_Ehdr header;
 	ret = elf_exact_read(file, &header, 0, sizeof(header));
-	if (ret < 0) {
-error:
-		vfs_close(file);
-		return ret;
-	}
+	if (ret < 0) return ret;
 
 	// then verify it
 	if (!elf_check_header(&header)) {
-		ret = -ENOEXEC;
-		goto error;
+		return -ENOEXEC;
 	}
 
 	switch (header.e_type) {
@@ -145,32 +140,12 @@ error:
 	case ET_DYN:
 		break;
 	default:
-		ret = -ENOEXEC;
-		goto error;
+		return -ENOEXEC;
 	}
 
 	// it must have an entry point else it's a library
 	if (!header.e_entry) {
-		ret = -ELIBEXEC;
-		goto error;
-	}
-
-	if (depth == 0) {
-		// save argv
-		char **saved_argv = kmalloc((argc + 1) * sizeof(char *));
-		for (int i = 0; i < argc; i++) {
-			saved_argv[i] = strdup(argv[i]);
-		}
-		saved_argv[argc] = NULL; // last NULL entry at the end
-
-		// save envp
-		char **saved_envp = kmalloc((envc + 1) * sizeof(char *));
-		for (int i = 0; i < envc; i++) {
-			saved_envp[i] = strdup(envp[i]);
-		}
-		saved_envp[envc] = NULL; // last NULL entry at the end
-		argv             = saved_argv;
-
+		return -ELIBEXEC;
 	}
 
 	// set the heap start to 0 for future comparison
@@ -178,16 +153,20 @@ error:
 
 	// then iterate through each program header
 	off_t offset = header.e_phoff;
+	int committed = 0;
 	for (size_t i = 0; i < header.e_phnum; i++) {
 		Elf_Phdr prog_header;
 		ssize_t r = elf_exact_read(file, &prog_header, offset, sizeof(prog_header));
-		if (r < 0) {
-			ret = r;
-			goto error;
-		}
+		if (r < 0) return r;
 		offset += header.e_phentsize;
 
 		if (prog_header.p_type == PT_INTERP) {
+			if (committed) {
+				// the PT_INTERP must be the first
+				kinfos("invalid PT_INTERP not before first PT_LOAD\n");
+				return -ENOEXEC;
+			}
+
 			char interp[PATH_MAX];
 			size_t size = prog_header.p_filesz;
 			if (size >= PATH_MAX) size = PATH_MAX - 1;
@@ -200,12 +179,18 @@ error:
 				interpret = file;
 			}
 
+			// TODO : exec_file_recur ??
 			return elf_exec(interp, argc, argv, envc, envp, 0x100000000, depth + 1, interpret);
 		}
 		// only load program headers with PT_LOAD
 		if (prog_header.p_type != PT_LOAD) {
 			kdebugf("ignored header of type %d\n", prog_header.p_type);
 			continue;
+		}
+
+		if (!committed) {
+			exec_commit(exec);
+			committed = 1;
 		}
 
 		// make sure heap start is after the segment
@@ -215,9 +200,7 @@ error:
 		}
 	
 		ret = elf_load_segment(file, &prog_header);
-		if (ret < 0) {
-			exec
-		}
+		if (ret < 0) return ret;
 	}
 
 	vfs_close(file);
@@ -301,16 +284,12 @@ error:
 	elf_push_long(&sp, argc);
 
 	// now jump into the program !!
-	exec_prepare_registers(registers, sp, (void *)(header.e_entry + base);
-	arch_registers_load(&context);
+	exec_prepare_registers(exec, sp, (void *)(header.e_entry + base);
 	return 0;
 }
 
-/**
- * @brief once this function is called, the process as commited to the exec and any exec error will cause a SIGBUS
- * @param file the file to exec
- */
-void exec_commit(vfs_fd_t *file) {
+void exec_commit(exec_t *exec) {
+	exec->committed = 1;
 	// TODO : kill others threads
 	
 	vmm_unmap_all();
@@ -340,7 +319,7 @@ void exec_commit(vfs_fd_t *file) {
 
 	// check setuid/setgid bi
 	struct stat st;
-	if (vfs_getattr(file->inode, &st) >= 0 && (st.st_mode & (S_ISUID | S_ISGID))) {
+	if (vfs_getattr(exec->file->inode, &st) >= 0 && (st.st_mode & (S_ISUID | S_ISGID))) {
 		spinlock_acquire(&get_current_proc()->proc_lock);
 		cred_t *new_cred = cred_dup(get_current_cred());
 		if (st.st_mode & S_ISUID) {
@@ -354,9 +333,14 @@ void exec_commit(vfs_fd_t *file) {
 		set_current_cred(new_cred);
 		spinlock_release(&get_current_proc()->proc_lock);
 	}
+
+	// setup new cmdline and exe path
+	set_cmdline(exec->argv[0]);
+	vfs_dentry_release(get_current_proc()->exe);
+	get_current_proc()->exe = vfs_dentry_ref(exec->file->dentry);
 }
 
-void exec_prepare_registers(registers_t *registers, void *sp, void *entry) {
+void exec_prepare_registers(exec_t *exec, void *sp, void *entry) {
 	kdebugf("exec entry : %p\n", entry);
 
 	// reset the fpu and tls to avoid leaking the old state
@@ -373,7 +357,12 @@ void exec_prepare_registers(registers_t *registers, void *sp, void *entry) {
 	arch_registers_init(registers, sp, entry, 1);
 }
 
-static int exec_file(registers_t *registers, size_t depth, vfs_fd_t *file, const char **argv, const char **envp) {
+static int exec_file_recur(exec_t *exec, vfs_fd_t *file) {
+	if (exec->depth++ > 8) {
+		// prevent stack overflow
+		return -ELOOP;
+	}
+
 	if (!file->inode) {
 		return -EINVAL;
 	}
@@ -386,34 +375,51 @@ static int exec_file(registers_t *registers, size_t depth, vfs_fd_t *file, const
 		return -EACCES;
 	}
 
-	// save argv
-	// UNSAFE
-	char **saved_argv = kmalloc((argc + 1) * sizeof(char *));
-	for (int i = 0; i < argc; i++) {
-		saved_argv[i] = strdup(argv[i]);
-	}
-	saved_argv[argc] = NULL; // last NULL entry at the end
-
-	// save envp
-	// UNSAFE
-	char **saved_envp = kmalloc((envc + 1) * sizeof(char *));
-	for (int i = 0; i < envc; i++) {
-		saved_envp[i] = strdup(envp[i]);
-	}
-	saved_envp[envc] = NULL; // last NULL entry at the end
-	argv             = saved_argv;
-
-	// TODO : copy argc and envp to kernel memory
-	return elf_exec(path, argv, envp, 0x100000000, 0, NULL);
+	return elf_exec(exec, file, 0x100000000, NULL);
 }
 
 int exec_file(registers_t *registers, vfs_fd_t *file, const char **argv, const char **envp) {
-	// setup new cmdline and exe path
-	set_cmdline(argv[0]);
-	vfs_dentry_release(get_current_proc()->exe);
-	get_current_proc()->exe = vfs_dentry_ref(file->dentry);
+	exec_t exec = {
+		.registers = registers,
+		.depth  = 0,
+		.file   = file,
+	};
 
-	return exec_file_recur(registers, 0, file, argv, envp),
+	// save argv
+	// UNSAFE
+	while (argv[exec.argc]) exec.argc++;
+	exec.argv = kmalloc((exec.argc + 1) * sizeof(char *));
+	for (int i = 0; argv[i]; i++) {
+		exec.argv[i] = strdup(argv[i]);
+	}
+	exec.saved_argv[exec.argc] = NULL; // last NULL entry at the end
+
+	// save envp
+	// UNSAFE
+	while (envc[exec.envc]) exec.envc++;
+	exec.envp = kmalloc((exec.envc + 1) * sizeof(char *));
+	for (int i = 0; envp[i]; i++) {
+		exec.envp[i] = strdup(envp[i]);
+	}
+	exec.envp[exec.envc] = NULL; // last NULL entry at the end
+	
+	int ret = exec_file_recur(&exec, file);
+
+	for (int i = 0; argv[i]; i++) {
+		kfree(exec.argv[i]);
+	}
+	kfree(exec.argv);
+	for (int i = 0; envp[i]; i++) {
+		kfree(exec.envp[i]);
+	}
+	kfree(exec.envp);
+
+	if (ret < 0 && exec.committed) {
+		// we are already committed we cannot return
+		kinfof("exec error after commiting\n");
+		proc_sigexit(SIGBUS);
+	}
+	return ret;
 }
 
 int exec(registers_t *registers, const char *path, const char **argv, const char **envp) {
@@ -421,6 +427,6 @@ int exec(registers_t *registers, const char *path, const char **argv, const char
 	if (IS_ERR(file)) return PTR2ERR(file);
 
 	int ret = exec_file(registers, file, argc, argv, envc, envp);
-	if (ret > 0) return ret;
+	vfs_close(file);
 	return 0;
 }
