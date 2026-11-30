@@ -34,12 +34,12 @@ static void elf_push_auxv(void **stack, int type, long value) {
 
 static int elf_exact_read(vfs_fd_t *file, void *data, off_t offset, size_t size) {
 	ssize_t r = vfs_read(file, data, offset, size);
-	if (r < 0) return ret;
-	if (r < size) return -ENOEXEC;
+	if (r < 0) return r;
+	if ((size_t)r < size) return -ENOEXEC;
 	return 0;
 }
 
-static int elf_load_segment(vmm_t *space, Elf_Phdr *prog_header, uintptr_t base) {
+static int elf_load_segment(Elf_Phdr *prog_header, uintptr_t base) {
 	kassert(prog_header->p_type == PT_LOAD);
 		
 	if (prog_header->p_memsz) return 0;
@@ -163,7 +163,7 @@ int elf_exec(exec_t *exec, vfs_fd_t *file, uintptr_t base, vfs_fd_t *interpret) 
 		if (prog_header.p_type == PT_INTERP) {
 			if (committed) {
 				// the PT_INTERP must be the first
-				kinfos("invalid PT_INTERP not before first PT_LOAD\n");
+				kinfof("invalid PT_INTERP not before first PT_LOAD\n");
 				return -ENOEXEC;
 			}
 
@@ -284,7 +284,7 @@ int elf_exec(exec_t *exec, vfs_fd_t *file, uintptr_t base, vfs_fd_t *interpret) 
 	elf_push_long(&sp, argc);
 
 	// now jump into the program !!
-	exec_prepare_registers(exec, sp, (void *)(header.e_entry + base);
+	exec_prepare_registers(exec, sp, (void *)(header.e_entry + base));
 	return 0;
 }
 
@@ -353,7 +353,7 @@ void exec_prepare_registers(exec_t *exec, void *sp, void *entry) {
 		atomic_fetch_and(&get_current_task()->flags, ~TASK_FLAG_FPU);
 		arch_fpu_disable();
 	}
-	lpreempt_enable();
+	preempt_enable();
 	get_current_task()->context.tls_base = 0;
 	arch_set_tls(0);
 
@@ -395,11 +395,11 @@ int exec_file(registers_t *registers, vfs_fd_t *file, const char **argv, const c
 	for (int i = 0; argv[i]; i++) {
 		exec.argv[i] = strdup(argv[i]);
 	}
-	exec.saved_argv[exec.argc] = NULL; // last NULL entry at the end
+	exec.argv[exec.argc] = NULL; // last NULL entry at the end
 
 	// save envp
 	// UNSAFE
-	while (envc[exec.envc]) exec.envc++;
+	while (envp[exec.envc]) exec.envc++;
 	exec.envp = kmalloc((exec.envc + 1) * sizeof(char *));
 	for (int i = 0; envp[i]; i++) {
 		exec.envp[i] = strdup(envp[i]);
@@ -429,7 +429,7 @@ int exec(registers_t *registers, const char *path, const char **argv, const char
 	vfs_fd_t *file = vfs_open(path, O_RDONLY);
 	if (IS_ERR(file)) return PTR2ERR(file);
 
-	int ret = exec_file(registers, file, argc, argv, envc, envp);
+	int ret = exec_file(registers, file, argv, envp);
 	vfs_close(file);
-	return 0;
+	return ret;
 }
