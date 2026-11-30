@@ -341,6 +341,9 @@ void exec_commit(exec_t *exec) {
 }
 
 void exec_prepare_registers(exec_t *exec, void *sp, void *entry) {
+	// we must commit before preparing
+	kassert(exec->committed);
+
 	kdebugf("exec entry : %p\n", entry);
 
 	// reset the fpu and tls to avoid leaking the old state

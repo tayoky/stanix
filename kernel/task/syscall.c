@@ -255,7 +255,6 @@ int sys_execve(const char *path, const char **argv, const char **envp) {
 	if (!CHECK_MEM(argv, sizeof(char *))) return -EFAULT;
 	if (!CHECK_MEM(envp, sizeof(char *))) return -EFAULT;
 
-	//get argc
 	int argc = 0;
 	while (argv[argc]) {
 		if (!CHECK_PTR(argv[argc])) return -EFAULT;
@@ -264,7 +263,6 @@ int sys_execve(const char *path, const char **argv, const char **envp) {
 		if (!CHECK_MEM(&argv[argc], sizeof(char *))) return -EFAULT;
 	}
 
-	//get envc
 	int envc = 0;
 	while (envp[envc]) {
 		if (!CHECK_PTR(envp[envc])) return -EFAULT;
@@ -273,7 +271,7 @@ int sys_execve(const char *path, const char **argv, const char **envp) {
 		if (!CHECK_MEM(&envp[envc], sizeof(char *))) return -EFAULT;
 	}
 	kdebugf("try executing %s\n", path);
-	return exec(path, argc, argv, envc, envp);
+	return exec(get_current_task()->syscall_frame, path, argc, argv);
 }
 
 pid_t sys_fork(void) {

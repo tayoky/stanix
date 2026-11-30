@@ -82,13 +82,16 @@ static void spawn_init(void) {
 	fd_add(vfs_open("/dev/tty0", O_RDWR), 0);
 	fd_add(vfs_open("/dev/tty0", O_RDWR), 0);
 
-	if (exec(init_path, 2, arg, 1, env)) {
+	registers_t context;
+
+	if (exec(&context, init_path, arg, env) < 0) {
 		kfail();
 		kinfof("cannot spawn %s\n", init_path);
-	}
 
-	kinfof("halt because no init program can be executed\n");
-	arch_halt();
+		kinfof("halt because no init program can be executed\n");
+		arch_halt();
+	}
+	arch_registers_load(&context);
 }
 
 // the generic entry point
