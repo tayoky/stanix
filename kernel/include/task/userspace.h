@@ -13,6 +13,7 @@
 void jump_userspace(void *address, void *stack, uintptr_t arg1, uintptr_t arg2, uintptr_t arg3, uintptr_t arg4);
 int safe_copy_to(void *dest, const void *src, size_t count);
 int safe_copy_from(void *dest, const void *src, size_t count);
+int safe_memset(void *dest, int value, size_t count);
 
 /**
  * @brief do various checks before returning to userspace
@@ -42,6 +43,12 @@ static inline int user_copy_from(void *dest, const void *src, size_t count) {
 	if (!CHECK_MEM(src, count)) return -EFAULT;
 	return safe_copy_from(dest, src, count);
 }
+
+static inline int user_memset(void *dest, int value, size_t count) {
+	if (!CHECK_MEM(dest, count)) return -EFAULT;
+	return safe_memset(dest, value, count);
+}
+
 #define user_copy_auto_from(dest, src) user_copy_from(dest, src, sizeof(*dest))
 #define user_copy_auto_to(dest, src)   user_copy_to(dest, src, sizeof(*src))
 

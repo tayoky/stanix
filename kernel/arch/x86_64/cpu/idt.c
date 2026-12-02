@@ -15,6 +15,8 @@ static IDTR idtr;
 
 void safe_copy_fault(void);
 void safe_copy_resolve_fault(void);
+void safe_memset_fault(void);
+void safe_memset_resolve_fault(void);
 
 static void set_idt_gate(idt_gate *idt, uint8_t index, void *offset, uint8_t flags) {
 	idt[index].offset1 = (uint64_t)offset & 0xFFFF;
@@ -117,15 +119,22 @@ void isr_handler(registers_t *registers) {
 	if (registers->err_type < 32) {
 		if (registers->err_type == 14) {
 			if (page_fault_handler(registers)) return;
+
+			// special case for safe copy
+			if (registers->rip == (uintptr_t)safe_copy_fault) {
+				registers->rip = (uintptr_t)safe_copy_resolve_fault;
+				registers->rax = (uintptr_t)-EFAULT;
+				return;
+			}
+
+			// special case for safe memset
+			if (registers->rip == (uintptr_t)safe_memset_fault) {
+				registers->rip = (uintptr_t)safe_memset_resolve_fault;
+				registers->rax = (uintptr_t)-EFAULT;
+				return;
+			}
 		} else if (registers->err_type == 7) {
 			if (fpu_fault_handler(registers)) return;
-		}
-			
-		// special case for safe copy
-		if (registers->err_type == 14 && registers->rip == (uintptr_t)safe_copy_fault) {
-			registers->rip = (uintptr_t)safe_copy_resolve_fault;
-			registers->rax = (uintptr_t)-EFAULT;
-			return;
 		}
 
 		if (arch_registers_is_userspace(registers)) {

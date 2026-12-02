@@ -87,7 +87,7 @@ static int elf_load_segment(vfs_fd_t *file, Elf_Phdr *prog_header, uintptr_t bas
 			if (filesz_remainer > 0) {
 				uintptr_t start_bss = vaddr + filesz - PAGE_SIZE + filesz_remainer;
 				// UNSAFE
-				memset((void *)start_bss, 0, PAGE_SIZE - filesz_remainer);
+				if (user_memset((void *)start_bss, 0, PAGE_SIZE - filesz_remainer) < 0) return -EFAULT;
 			}
 			vmm_chprot(seg, prot);
 		}

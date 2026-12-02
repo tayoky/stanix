@@ -2,6 +2,7 @@
 #include <kernel/string.h>
 #include <kernel/print.h>
 #include <kernel/earlycon.h>
+#include <kernel/userspace.h>
 #include <kernel/kheap.h>
 #include <kernel/serial.h>
 
@@ -23,8 +24,7 @@ static ssize_t mem_read(vfs_fd_t *fd, void *buf, off_t offset, size_t count) {
 		return 0;
 	case MINOR_FULL:
 	case MINOR_ZERO:
-		memset(buf, 0, count);
-		return count;
+		return safe_memset(buf, 0, count) < 0 ? -EFAULT : (ssize_t)count;
 	default:
 		return -EINVAL;
 	}
