@@ -271,7 +271,7 @@ int sys_execve(const char *path, const char **argv, const char **envp) {
 		if (!CHECK_MEM(&envp[envc], sizeof(char *))) return -EFAULT;
 	}
 	kdebugf("try executing %s\n", path);
-	return exec(get_current_task()->syscall_frame, path, argc, argv);
+	return exec(get_current_task()->syscall_frame, path, argv, envp);
 }
 
 pid_t sys_fork(void) {

@@ -39,10 +39,9 @@ static int elf_exact_read(vfs_fd_t *file, void *data, off_t offset, size_t size)
 	return 0;
 }
 
-static int elf_load_segment(Elf_Phdr *prog_header, uintptr_t base) {
+static int elf_load_segment(vfs_fd_t *file, Elf_Phdr *prog_header, uintptr_t base) {
 	kassert(prog_header->p_type == PT_LOAD);
-		
-	if (prog_header->p_memsz) return 0;
+	if (prog_header->p_memsz == 0) return 0;
 
 	// file size must be <= to virtual size
 	if (prog_header->p_filesz > prog_header->p_memsz) {
@@ -103,14 +102,14 @@ static int elf_load_segment(Elf_Phdr *prog_header, uintptr_t base) {
 		uintptr_t start = PAGE_ALIGN_DOWN(prog_header->p_vaddr) + base;
 		uintptr_t end   = PAGE_ALIGN_UP(prog_header->p_vaddr + prog_header->p_memsz + base);
 
-		vmm_seg_t *seg = vmm_map(start, end - start, end - start, MMU_FLAG_WRITE | MMU_FLAG_PRESENT, VMM_FLAG_PRIVATE | VMM_FLAG_ANONYMOUS, NULL, 0);
+		vmm_seg_t *seg = vmm_map(start, end - start, MMU_FLAG_WRITE | MMU_FLAG_PRESENT, VMM_FLAG_PRIVATE | VMM_FLAG_ANONYMOUS, NULL, 0);
 		if (IS_ERR(seg)) return PTR2ERR(seg);
 
 
 		int ret = elf_exact_read(file, (void *)(prog_header->p_vaddr + base), prog_header->p_offset, prog_header->p_filesz);
 		if (ret < 0) {
-			vmm_unmap(space, seg);
-			return r;
+			vmm_unmap(seg);
+			return ret;
 		}
 
 		// set the protection
@@ -119,7 +118,7 @@ static int elf_load_segment(Elf_Phdr *prog_header, uintptr_t base) {
 	return 0;
 }
 
-static int elf_enter(exec_t *exec, Elf_Ehdr *header, vfs_fd_t *interpret) {
+static int elf_enter(exec_t *exec, Elf_Ehdr *header, uintptr_t base, vfs_fd_t *interpret) {
 	// map stack
 	long stack_flags = MMU_FLAG_READ | MMU_FLAG_WRITE | MMU_FLAG_USER | MMU_FLAG_PRESENT;
 	vmm_map(USER_STACK_BOTTOM, USER_STACK_SIZE, stack_flags, VMM_FLAG_ANONYMOUS | VMM_FLAG_PRIVATE, NULL, 0);
@@ -265,15 +264,15 @@ static int elf_exec(exec_t *exec, vfs_fd_t *file, uintptr_t base, vfs_fd_t *inte
 			if (ret < 0) return ret;
 			interp_path[size] = '\0';
 
-			vfs_fd_t *interpreter = vfs_open(inter_path, O_RDONLY);
+			vfs_fd_t *interpreter = vfs_open(interp_path, O_RDONLY);
 			if (IS_ERR(interpreter)) {
 				ret = PTR2ERR(interpreter);
-				return ret == -ENOENT ? -ESHLIB : ret;
+				return ret == -ENOENT ? -ELIBACC : ret;
 			}
 
 			ret = elf_exec(exec, interpreter, 0x100000000, file);
 			vfs_close(interpreter);
-			return exec;
+			return ret;
 		}
 		// only load program headers with PT_LOAD
 		if (prog_header.p_type != PT_LOAD) {
@@ -292,11 +291,11 @@ static int elf_exec(exec_t *exec, vfs_fd_t *file, uintptr_t base, vfs_fd_t *inte
 			get_current_proc()->heap_start = PAGE_ALIGN_UP(prog_header.p_vaddr + prog_header.p_memsz);
 		}
 	
-		ret = elf_load_segment(file, &prog_header);
+		ret = elf_load_segment(file, &prog_header, base);
 		if (ret < 0) return ret;
 	}
 
-	return elf_enter(exec, &header, interpret);
+	return elf_enter(exec, &header, base, interpret);
 }
 
 void exec_commit(exec_t *exec) {
@@ -368,7 +367,7 @@ void exec_prepare_registers(exec_t *exec, void *sp, void *entry) {
 	get_current_task()->context.tls_base = 0;
 	arch_set_tls(0);
 
-	arch_registers_init(registers, sp, entry, 1);
+	arch_registers_init(exec->registers, sp, entry, 1);
 }
 
 static int exec_file_recur(exec_t *exec, vfs_fd_t *file) {
@@ -419,11 +418,11 @@ int exec_file(registers_t *registers, vfs_fd_t *file, const char **argv, const c
 	
 	int ret = exec_file_recur(&exec, file);
 
-	for (int i = 0; argv[i]; i++) {
+	for (int i = 0; exec.argv[i]; i++) {
 		kfree(exec.argv[i]);
 	}
 	kfree(exec.argv);
-	for (int i = 0; envp[i]; i++) {
+	for (int i = 0; exec.envp[i]; i++) {
 		kfree(exec.envp[i]);
 	}
 	kfree(exec.envp);
