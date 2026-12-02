@@ -20,16 +20,18 @@ int elf_check_header(Elf_Ehdr *header) {
 	return 1;
 }
 
-static void elf_push_long(void **stack, long value) {
+static int elf_push_long(void **stack, long value) {
 	long *ptr = *stack;
 	ptr--;
-	*ptr   = value;
+	if (user_copy_auto_to(ptr, &value) < 0) return -EFAULT;
 	*stack = ptr;
+	return 0;
 }
 
-static void elf_push_auxv(void **stack, int type, long value) {
-	elf_push_long(stack, value);
-	elf_push_long(stack, type);
+static int elf_push_auxv(void **stack, int type, long value) {
+	if (elf_push_long(stack, value) < 0) return -EFAULT;
+	if (elf_push_long(stack, type) < 0) return -EFAULT;
+	return 0;
 }
 
 static int elf_exact_read(vfs_fd_t *file, void *data, off_t offset, size_t size) {
@@ -132,20 +134,20 @@ static int elf_enter(exec_t *exec, Elf_Ehdr *header, uintptr_t base, vfs_fd_t *i
 
 	// restore envp strings
 	for (int i = exec->envc - 1; i >= 0; i--) {
-		size_t len = strlen(exec->envp[i]) + 1;
+		size_t size = strlen(exec->envp[i]) + 1;
 		char *str  = sp;
-		str -= len;
+		str -= size;
 		sp = str;
-		strcpy(str, exec->envp[i]);
+		user_copy_to(str, exec->envp[i], size);
 	}
 
 	// restore argv strings
 	for (int i = exec->argc - 1; i >= 0; i--) {
-		size_t len = strlen(exec->argv[i]) + 1;
+		size_t size = strlen(exec->argv[i]) + 1;
 		char *str  = sp;
-		str -= len;
+		str -= size;
 		sp = str;
-		strcpy(str, exec->argv[i]);
+		user_copy_to(str, exec->argv[i], size);
 	}
 
 
@@ -160,42 +162,50 @@ static int elf_enter(exec_t *exec, Elf_Ehdr *header, uintptr_t base, vfs_fd_t *i
 	// and then argc take 8
 	if (((exec->argc + exec->envc) % 2) != 1) {
 		// we must add a padding long so the stack is 16 byte aligned at the end
-		elf_push_long(&sp, 0);
+		if (elf_push_long(&sp, 0) < 0) return -EFAULT;
 	}
 
 	// push auxiliary vector
-	elf_push_auxv(&sp, AT_NULL, 0);
-	elf_push_auxv(&sp, AT_BASE, base);
-	elf_push_auxv(&sp, AT_UID, get_current_uid());
-	elf_push_auxv(&sp, AT_EUID, get_current_euid());
-	elf_push_auxv(&sp, AT_GID, get_current_gid());
-	elf_push_auxv(&sp, AT_EGID, get_current_egid());
+	if (elf_push_auxv(&sp, AT_NULL, 0) < 0)                  return -EFAULT;
+	if (elf_push_auxv(&sp, AT_BASE, base) < 0)               return -EFAULT;
+	if (elf_push_auxv(&sp, AT_UID, get_current_uid()) < 0)   return -EFAULT;
+	if (elf_push_auxv(&sp, AT_EUID, get_current_euid()) < 0) return -EFAULT;
+	if (elf_push_auxv(&sp, AT_GID, get_current_gid()) < 0)   return -EFAULT;
+	if (elf_push_auxv(&sp, AT_EGID, get_current_egid()) < 0) return -EFAULT;
 
+	int interpret_fd = 0;
 	if (interpret) {
-		int fd = fd_add(vfs_dup(interpret), FD_CLOEXEC);
-		if (fd < 0) {
+		interpret_fd = fd_add(vfs_dup(interpret), FD_CLOEXEC);
+		if (interpret_fd < 0) {
 			vfs_close(interpret);
-			return fd;
+			return interpret_fd;
 		}
-		elf_push_auxv(&sp, AT_EXECFD, fd);
+		if (elf_push_auxv(&sp, AT_EXECFD, interpret_fd) < 0) goto close_interpret;
 	}
 
 	// push envp
 	uintptr_t ptr = USER_STACK_TOP;
-	elf_push_long(&sp, 0);
+	if (elf_push_long(&sp, 0) < 0) goto close_interpret;
 	for (int i = exec->envc - 1; i >= 0; i--) {
 		ptr -= strlen(exec->envp[i]) + 1;
-		elf_push_long(&sp, ptr);
+		if (elf_push_long(&sp, ptr) < 0) goto close_interpret;
 	}
 
 	// push argv
-	elf_push_long(&sp, 0);
+	if (elf_push_long(&sp, 0) < 0) goto close_interpret;
 	for (int i = exec->argc - 1; i >= 0; i--) {
 		ptr -= strlen(exec->argv[i]) + 1;
-		elf_push_long(&sp, ptr);
+		if (elf_push_long(&sp, ptr) < 0) goto close_interpret;
 	}
 
-	elf_push_long(&sp, exec->argc);
+	if (elf_push_long(&sp, exec->argc) < 0) {
+close_interpret:
+		if (interpret) {
+			fd_get_and_remove(interpret_fd);
+			vfs_close(interpret);
+		}
+		return -EFAULT;
+	}
 
 	// now jump into the program !!
 	exec_prepare_registers(exec, sp, (void *)(header->e_entry + base));
@@ -399,20 +409,44 @@ int exec_file(registers_t *registers, vfs_fd_t *file, const char **argv, const c
 	};
 
 	// save argv
-	// UNSAFE
-	while (argv[exec.argc]) exec.argc++;
+	for (size_t i = 0;; i++) {
+		char *value;
+		if (safe_copy_auto_from(&value, &argv[i]) < 0) return -EFAULT;
+		if (!value) break;
+		exec.argc++;
+	}
 	exec.argv = kmalloc((exec.argc + 1) * sizeof(char *));
-	for (int i = 0; argv[i]; i++) {
-		exec.argv[i] = strdup(argv[i]);
+	for (int i = 0; i < exec.argc; i++) {
+		char *value;
+		if (safe_copy_auto_from(&value, &argv[i]) < 0) return -EFAULT;
+		if (!value) {
+			exec.argc = i;
+			break;
+		}
+
+		// UNSAFE
+		exec.argv[i] = strdup(value);
 	}
 	exec.argv[exec.argc] = NULL; // last NULL entry at the end
 
 	// save envp
-	// UNSAFE
-	while (envp[exec.envc]) exec.envc++;
+	for (size_t i = 0;; i++) {
+		char *value;
+		if (safe_copy_auto_from(&value, &envp[i]) < 0) return -EFAULT;
+		if (!value) break;
+		exec.envc++;
+	}
 	exec.envp = kmalloc((exec.envc + 1) * sizeof(char *));
 	for (int i = 0; envp[i]; i++) {
-		exec.envp[i] = strdup(envp[i]);
+		char *value;
+		if (safe_copy_auto_from(&value, &envp[i]) < 0) return -EFAULT;
+		if (!value) {
+			exec.envc = i;
+			break;
+		}
+
+		// UNSAFE
+		exec.envp[i] = strdup(value);
 	}
 	exec.envp[exec.envc] = NULL; // last NULL entry at the end
 	
