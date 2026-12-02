@@ -119,7 +119,92 @@ static int elf_load_segment(Elf_Phdr *prog_header, uintptr_t base) {
 	return 0;
 }
 
-int elf_exec(exec_t *exec, vfs_fd_t *file, uintptr_t base, vfs_fd_t *interpret) {
+static int elf_enter(exec_t *exec, Elf_Ehdr *header, vfs_fd_t *interpret) {
+	// map stack
+	long stack_flags = MMU_FLAG_READ | MMU_FLAG_WRITE | MMU_FLAG_USER | MMU_FLAG_PRESENT;
+	vmm_map(USER_STACK_BOTTOM, USER_STACK_SIZE, stack_flags, VMM_FLAG_ANONYMOUS | VMM_FLAG_PRIVATE, NULL, 0);
+
+	// keep a one page guard between the executable and the heap
+	get_current_proc()->heap_start += PAGE_SIZE;
+
+	get_current_proc()->heap_end = get_current_proc()->heap_start;
+
+	void *sp = (void *)USER_STACK_TOP;
+
+	// restore envp strings
+	for (int i = exec->envc - 1; i >= 0; i--) {
+		size_t len = strlen(exec->envp[i]) + 1;
+		char *str  = sp;
+		str -= len;
+		sp = str;
+		strcpy(str, exec->envp[i]);
+	}
+
+	// restore argv strings
+	for (int i = exec->argc - 1; i >= 0; i--) {
+		size_t len = strlen(exec->argv[i]) + 1;
+		char *str  = sp;
+		str -= len;
+		sp = str;
+		strcpy(str, exec->argv[i]);
+	}
+
+
+	// align stack on 16 bytes
+	sp = (void *)((uintptr_t)sp & ~0xf);
+
+	// calculate the amount of space taken by envp and argv
+	// no need to calculate auxiliary or NULL pointer because
+	// auxiliary is always aligned (multiple of 2 long)
+	// the NULL of envp go with the NULL of argv
+	// so always a multiple of 16 bytes
+	// and then argc take 8
+	if (((exec->argc + exec->envc) % 2) != 1) {
+		// we must add a padding long so the stack is 16 byte aligned at the end
+		elf_push_long(&sp, 0);
+	}
+
+	// push auxiliary vector
+	elf_push_auxv(&sp, AT_NULL, 0);
+	elf_push_auxv(&sp, AT_BASE, base);
+	elf_push_auxv(&sp, AT_UID, get_current_uid());
+	elf_push_auxv(&sp, AT_EUID, get_current_euid());
+	elf_push_auxv(&sp, AT_GID, get_current_gid());
+	elf_push_auxv(&sp, AT_EGID, get_current_egid());
+
+	if (interpret) {
+		int fd = fd_add(vfs_dup(interpret), FD_CLOEXEC);
+		if (fd < 0) {
+			vfs_close(interpret);
+			return fd;
+		}
+		elf_push_auxv(&sp, AT_EXECFD, fd);
+	}
+
+	// push envp
+	uintptr_t ptr = USER_STACK_TOP;
+	elf_push_long(&sp, 0);
+	for (int i = exec->envc - 1; i >= 0; i--) {
+		ptr -= strlen(exec->envp[i]) + 1;
+		elf_push_long(&sp, ptr);
+	}
+
+	// push argv
+	elf_push_long(&sp, 0);
+	for (int i = exec->argc - 1; i >= 0; i--) {
+		ptr -= strlen(exec->argv[i]) + 1;
+		elf_push_long(&sp, ptr);
+	}
+
+	elf_push_long(&sp, exec->argc);
+
+	// now jump into the program !!
+	exec_prepare_registers(exec, sp, (void *)(header->e_entry + base));
+	return 0;
+}
+
+// TODO : move into binfmt/elf.c and make a modular exec system
+static int elf_exec(exec_t *exec, vfs_fd_t *file, uintptr_t base, vfs_fd_t *interpret) {
 	int ret = 0;
 
 	// first read the header
@@ -156,8 +241,8 @@ int elf_exec(exec_t *exec, vfs_fd_t *file, uintptr_t base, vfs_fd_t *interpret) 
 	int committed = 0;
 	for (size_t i = 0; i < header.e_phnum; i++) {
 		Elf_Phdr prog_header;
-		ssize_t r = elf_exact_read(file, &prog_header, offset, sizeof(prog_header));
-		if (r < 0) return r;
+		ret = elf_exact_read(file, &prog_header, offset, sizeof(prog_header));
+		if (ret < 0) return ret;
 		offset += header.e_phentsize;
 
 		if (prog_header.p_type == PT_INTERP) {
@@ -167,20 +252,28 @@ int elf_exec(exec_t *exec, vfs_fd_t *file, uintptr_t base, vfs_fd_t *interpret) 
 				return -ENOEXEC;
 			}
 
-			char interp[PATH_MAX];
-			size_t size = prog_header.p_filesz;
-			if (size >= PATH_MAX) size = PATH_MAX - 1;
-			vfs_read(file, interp, prog_header.p_offset, size);
-			interp[size] = '\0';
-
 			if (interpret) {
-				vfs_close(file);
-			} else {
-				interpret = file;
+				// an interpreter cannot have an interpreter
+				kinfof("elf interpreter with interpreter\n");
+				return -ENOEXEC;
 			}
 
-			// TODO : exec_file_recur ??
-			return elf_exec(interp, argc, argv, envc, envp, 0x100000000, depth + 1, interpret);
+			char interp_path[PATH_MAX];
+			size_t size = prog_header.p_filesz;
+			if (size >= PATH_MAX) size = PATH_MAX - 1;
+			ret = elf_exact_read(file, interp_path, prog_header.p_offset, size);
+			if (ret < 0) return ret;
+			interp_path[size] = '\0';
+
+			vfs_fd_t *interpreter = vfs_open(inter_path, O_RDONLY);
+			if (IS_ERR(interpreter)) {
+				ret = PTR2ERR(interpreter);
+				return ret == -ENOENT ? -ESHLIB : ret;
+			}
+
+			ret = elf_exec(exec, interpreter, 0x100000000, file);
+			vfs_close(interpreter);
+			return exec;
 		}
 		// only load program headers with PT_LOAD
 		if (prog_header.p_type != PT_LOAD) {
@@ -203,89 +296,7 @@ int elf_exec(exec_t *exec, vfs_fd_t *file, uintptr_t base, vfs_fd_t *interpret) 
 		if (ret < 0) return ret;
 	}
 
-	vfs_close(file);
-
-	// map stack
-	long stack_flags = MMU_FLAG_READ | MMU_FLAG_WRITE | MMU_FLAG_USER | MMU_FLAG_PRESENT;
-	vmm_map(USER_STACK_BOTTOM, USER_STACK_SIZE, stack_flags, VMM_FLAG_ANONYMOUS | VMM_FLAG_PRIVATE, NULL, 0);
-
-	// keep a one page guard between the executable and the heap
-	get_current_proc()->heap_start += PAGE_SIZE;
-
-	get_current_proc()->heap_end = get_current_proc()->heap_start;
-
-	void *sp = (void *)USER_STACK_TOP;
-
-	// restore envp strings
-	for (int i = envc - 1; i >= 0; i--) {
-		size_t len = strlen(envp[i]) + 1;
-		char *str  = sp;
-		str -= len;
-		sp = str;
-		strcpy(str, envp[i]);
-	}
-
-	// restore argv strings
-	for (int i = argc - 1; i >= 0; i--) {
-		size_t len = strlen(argv[i]) + 1;
-		char *str  = sp;
-		str -= len;
-		sp = str;
-		strcpy(str, argv[i]);
-	}
-
-
-	// align stack on 16 bytes
-	sp = (void *)((uintptr_t)sp & ~0xf);
-
-	// calculate the amount of space taken by envp and argv
-	// no need to calculate auxiliary or NULL pointer because
-	// auxiliary is always aligned (multiple of 2 long)
-	// the NULL of envp go with the NULL of argv
-	// so always a multiple of 16 bytes
-	// and then argc take 8
-	if (((argc + envc) % 2) != 1) {
-		// we must add a padding long so the stack is 16 byte aligned at the end
-		elf_push_long(&sp, 0);
-	}
-
-	// push auxiliary vector
-	elf_push_auxv(&sp, AT_NULL, 0);
-	elf_push_auxv(&sp, AT_BASE, base);
-	elf_push_auxv(&sp, AT_UID, get_current_uid());
-	elf_push_auxv(&sp, AT_EUID, get_current_euid());
-	elf_push_auxv(&sp, AT_GID, get_current_gid());
-	elf_push_auxv(&sp, AT_EGID, get_current_egid());
-
-	if (interpret) {
-		int fd = fd_add(interpret, FD_CLOEXEC);
-		elf_push_auxv(&sp, AT_EXECFD, fd);
-	}
-
-	// push envp
-	uintptr_t ptr = USER_STACK_TOP;
-	elf_push_long(&sp, 0);
-	for (int i = envc - 1; i >= 0; i--) {
-		ptr -= strlen(envp[i]) + 1;
-		kfree(envp[i]);
-		elf_push_long(&sp, ptr);
-	}
-	kfree(envp);
-
-	// push argv
-	elf_push_long(&sp, 0);
-	for (int i = argc - 1; i >= 0; i--) {
-		ptr -= strlen(argv[i]) + 1;
-		kfree(argv[i]);
-		elf_push_long(&sp, ptr);
-	}
-	kfree(argv);
-
-	elf_push_long(&sp, argc);
-
-	// now jump into the program !!
-	exec_prepare_registers(exec, sp, (void *)(header.e_entry + base));
-	return 0;
+	return elf_enter(exec, &header, interpret);
 }
 
 void exec_commit(exec_t *exec) {
