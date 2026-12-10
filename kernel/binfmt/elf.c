@@ -138,6 +138,7 @@ static int elf_enter(exec_t *exec, Elf_Ehdr *header, uintptr_t base, vfs_fd_t *i
 
 	// restore argv strings
 	for (int i = exec->argc - 1; i >= 0; i--) {
+		kdebugf("got %p\n", exec->argv[i]);
 		size_t size = strlen(exec->argv[i]) + 1;
 		char *str  = sp;
 		str -= size;
@@ -308,7 +309,7 @@ static int elf_check(exec_binfmt_t *binfmt, exec_t *exec, vfs_fd_t *file) {
 	Elf_Ehdr header;
 	ssize_t ret = vfs_read(file, &header, 0, sizeof(header));
 	if (ret < 0) return ret;
-	if (ret < sizeof(header)) return 0;
+	if ((size_t)ret < sizeof(header)) return 0;
 	return elf_check_header(&header);
 }
 

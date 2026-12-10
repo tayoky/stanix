@@ -13,8 +13,9 @@ struct exec {
 	vfs_fd_t *file; // the original file
 	int argc;
 	int envc;
-	char **argv;
-	char **envp;
+	const char **argv;
+	const char **envp;
+	const char *path;
 	size_t depth;
 	int committed;
 };
@@ -34,7 +35,10 @@ struct exec_binfmt {
  */
 void exec_commit(exec_t *exec);
 void exec_prepare_registers(exec_t *exec, void *sp, void *entry);
-int exec_file(registers_t *registers, vfs_fd_t *file, const char **argv, const char **envp);
+int exec_file_recur(exec_t *exec, vfs_fd_t *file);
+int exec_file_recur_argv(exec_t *exec, vfs_fd_t *file, const char *path, const char **argv, int argc);
+int exec_recur_argv(exec_t *exec, const char *path, const char **argv, int argc);
+int exec_file(registers_t *registers, vfs_fd_t *file, const char *path, const char **argv, const char **envp);
 int exec(registers_t *registers, const char *path, const char **argv, const char **envp);
 int exec_binfmt_register(exec_binfmt_t *binfmt);
 int exec_binfmt_unregister(exec_binfmt_t *binfmt);

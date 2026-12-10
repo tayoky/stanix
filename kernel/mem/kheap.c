@@ -121,6 +121,12 @@ void *kmalloc_flags(size_t amount, int flags) {
 	return (char *)current_seg + sizeof(heap_segment_t);
 }
 
+void *kzalloc(size_t amount) {
+	void *ptr = kmalloc(amount);
+	if (!ptr) return NULL;
+	return memset(ptr, 0, amount);
+}
+
 void kfree(void *ptr) {
 	if (!ptr) return;
 

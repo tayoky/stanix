@@ -38,6 +38,7 @@
 #include <kernel/cmdline.h>
 #include <kernel/fsthreads.h>
 #include <kernel/elf.h>
+#include <kernel/shebang.h>
 #include <sys/time.h>
 
 static kernel_table master_kernel_table;
@@ -151,6 +152,7 @@ void kmain(void) {
 	init_rtc();
 	init_timer();
 	init_elf();
+	init_shebang();
 	init_mod();
 	init_procfs();
 	init_sysfs();

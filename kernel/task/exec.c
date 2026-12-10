@@ -94,7 +94,7 @@ static exec_binfmt_t *exec_find_binfmt(exec_t *exec, vfs_fd_t *file) {
 		if (!binfmt->check || !binfmt->exec) continue;
 		if (binfmt->priority <= best_priority) continue;
 		int ret = binfmt->check(binfmt, exec, file);
-		if (ret < 0) return ret;
+		if (ret < 0) return ERR2PTR(ret);
 		if (ret) {
 			// match
 			best = binfmt;
@@ -105,7 +105,7 @@ static exec_binfmt_t *exec_find_binfmt(exec_t *exec, vfs_fd_t *file) {
 	return best;
 }
 
-static int exec_file_recur(exec_t *exec, vfs_fd_t *file) {
+int exec_file_recur(exec_t *exec, vfs_fd_t *file) {
 	if (exec->depth++ > 8) {
 		// prevent stack overflow
 		return -ELOOP;
@@ -124,70 +124,141 @@ static int exec_file_recur(exec_t *exec, vfs_fd_t *file) {
 	}
 
 	exec_binfmt_t *binfmt = exec_find_binfmt(exec, file);
+	if (IS_ERR(binfmt)) return PTR2ERR(binfmt);
 	if (!binfmt) return -ENOEXEC;
 
 	return binfmt->exec(binfmt, exec, file);
 }
 
-int exec_file(registers_t *registers, vfs_fd_t *file, const char **argv, const char **envp) {
+int exec_file_recur_argv(exec_t *exec, vfs_fd_t *file, const char *path, const char **argv, int argc) {
+	const char *old_path = exec->path;
+	const char **old_argv = exec->argv;
+	int old_argc    = exec->argc;
+
+	exec->path = path;
+	exec->argv = argv;
+	exec->argc = argc;
+
+	int ret = exec_file_recur(exec, file);
+
+	exec->path = old_path;
+	exec->argv = old_argv;
+	exec->argc = old_argc;
+	return ret;
+}
+
+int exec_recur_argv(exec_t *exec, const char *path, const char **argv, int argc) {
+	vfs_fd_t *file = vfs_open(path, O_RDONLY);
+	if (IS_ERR(file)) return PTR2ERR(file);
+
+	int ret = exec_file_recur_argv(exec, file, path, argv, argc);
+	vfs_close(file);
+	return ret;
+}
+
+int exec_file(registers_t *registers, vfs_fd_t *file, const char *path, const char **argv, const char **envp) {
 	exec_t exec = {
 		.registers = registers,
 		.depth  = 0,
 		.file   = file,
 	};
 
+	// save path
+	// UNSAFE
+	char *saved_path = strdup(path);
+	if (!saved_path) return -ENOMEM;
+	exec.path = saved_path;
+
+	int ret = 0;
+
 	// save argv
 	for (size_t i = 0;; i++) {
 		char *value;
-		if (safe_copy_auto_from(&value, &argv[i]) < 0) return -EFAULT;
+		if (safe_copy_auto_from(&value, &argv[i]) < 0) {
+			ret = -EFAULT;
+			goto free_path;
+		}
 		if (!value) break;
 		exec.argc++;
 	}
-	exec.argv = kmalloc((exec.argc + 1) * sizeof(char *));
+	char **saved_argv = kzalloc((exec.argc + 1) * sizeof(char *));
+	if (!saved_argv) {
+		ret = -ENOMEM;
+		goto free_path;
+	}
 	for (int i = 0; i < exec.argc; i++) {
 		char *value;
-		if (safe_copy_auto_from(&value, &argv[i]) < 0) return -EFAULT;
+		if (safe_copy_auto_from(&value, &argv[i]) < 0) {
+			ret = -EFAULT;
+			goto free_argv;
+		}
 		if (!value) {
 			exec.argc = i;
 			break;
 		}
 
 		// UNSAFE
-		exec.argv[i] = strdup(value);
+		saved_argv[i] = strdup(value);
+		if (!saved_argv[i]) {
+			ret = -ENOMEM;
+			goto free_argv;
+		}
 	}
-	exec.argv[exec.argc] = NULL; // last NULL entry at the end
+	saved_argv[exec.argc] = NULL; // last NULL entry at the end
+	exec.argv = (const char **)saved_argv;
 
 	// save envp
 	for (size_t i = 0;; i++) {
 		char *value;
-		if (safe_copy_auto_from(&value, &envp[i]) < 0) return -EFAULT;
+		if (safe_copy_auto_from(&value, &envp[i]) < 0) {
+			ret = -EFAULT;
+			goto free_argv;
+		}
 		if (!value) break;
 		exec.envc++;
 	}
-	exec.envp = kmalloc((exec.envc + 1) * sizeof(char *));
+	char **saved_envp = kzalloc((exec.envc + 1) * sizeof(char *));
+	if (!saved_envp) {
+		ret = -ENOMEM;
+		goto free_argv;
+	}
 	for (int i = 0; envp[i]; i++) {
 		char *value;
-		if (safe_copy_auto_from(&value, &envp[i]) < 0) return -EFAULT;
+		if (safe_copy_auto_from(&value, &envp[i]) < 0) {
+			ret = -EFAULT;
+			goto free_envp;
+		}
 		if (!value) {
 			exec.envc = i;
 			break;
 		}
 
 		// UNSAFE
-		exec.envp[i] = strdup(value);
+		saved_envp[i] = strdup(value);
+		if (!saved_envp[i]) {
+			ret = -ENOMEM;
+			goto free_envp;
+		}
 	}
-	exec.envp[exec.envc] = NULL; // last NULL entry at the end
+	saved_envp[exec.envc] = NULL; // last NULL entry at the end
+	exec.envp = (const char **)saved_envp;
 	
-	int ret = exec_file_recur(&exec, file);
+	ret = exec_file_recur(&exec, file);
 
-	for (int i = 0; exec.argv[i]; i++) {
-		kfree(exec.argv[i]);
+free_envp:
+	for (int i = 0; saved_envp[i]; i++) {
+		kfree(saved_envp[i]);
 	}
-	kfree(exec.argv);
-	for (int i = 0; exec.envp[i]; i++) {
-		kfree(exec.envp[i]);
+	kfree(saved_envp);
+
+free_argv:
+	for (int i = 0; saved_argv[i]; i++) {
+		kfree(saved_argv[i]);
 	}
-	kfree(exec.envp);
+	kfree(saved_argv);
+
+free_path:
+	kfree(saved_path);
 
 	if (ret < 0 && exec.committed) {
 		// we are already committed we cannot return
@@ -201,7 +272,7 @@ int exec(registers_t *registers, const char *path, const char **argv, const char
 	vfs_fd_t *file = vfs_open(path, O_RDONLY);
 	if (IS_ERR(file)) return PTR2ERR(file);
 
-	int ret = exec_file(registers, file, argv, envp);
+	int ret = exec_file(registers, file, path, argv, envp);
 	vfs_close(file);
 	return ret;
 }

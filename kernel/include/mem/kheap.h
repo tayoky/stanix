@@ -42,6 +42,13 @@ ATTR_MUST_USE ATTR_MALLOC static inline void *kmalloc(size_t amount) ATTR_OWNERS
 }
 
 /**
+ * @brief allocate space in kernel heap and zero it
+ * @param amount the amount of memory to allocate
+ * @return a pointer to the allocated region or NULL on error
+ */
+ATTR_MUST_USE ATTR_MALLOC void *kzalloc(size_t amount) ATTR_OWNERSHIP_RETURN(kmalloc, 1);
+
+/**
  * @brief free space in the kernel heap
  * @param ptr a pointer to the memory region to free
  */
