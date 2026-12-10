@@ -42,4 +42,6 @@
 #error "unknown ELF_MACHINE for current architecture"
 #endif
 
+void init_elf(void);
+
 #endif

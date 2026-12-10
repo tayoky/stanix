@@ -32,7 +32,7 @@ LDFLAGS += \
 
 INCS = $(wildcard include/*.h include/*/*.h include/arch/$(ARCH)/*.h)
 INCSDIR := $(INCSDIR)/kernel
-DIRS = drivers fs klib mem task arch/$(ARCH)
+DIRS = drivers fs klib mem task binfmt arch/$(ARCH)
 SRCS = $(wildcard *.c) $(foreach DIR,$(DIRS), $(wildcard $(DIR)/*.[cs] $(DIR)/*/*.[cs])) sym.c
 include $(TMAKE_DIR)/tmake-prog.mk
 
