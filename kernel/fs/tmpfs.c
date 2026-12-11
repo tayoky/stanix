@@ -296,7 +296,7 @@ static int tmpfs_symlink(vfs_node_t *vnode, vfs_dentry_t *dentry, const char *ta
 
 	tmpfs_inode_t *symlink    = new_inode(vnode->superblock, S_IFLNK | 0777);
 	symlink->link.buffer_size = strlen(target);
-	symlink->link.buffer      = strdup(target);
+	symlink->link.buffer      = kstrdup(target);
 
 	tmpfs_add_entry(inode, symlink, dentry);
 

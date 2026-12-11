@@ -28,7 +28,7 @@ devclass_t *devclass_get_or_create(const char *name) {
 	devclass = slab_alloc(&devclasses_slab);
 	if (!devclass) return NULL;
 	memset(devclass, 0, sizeof(devclass_t));
-	devclass->name  = strdup(name);
+	devclass->name  = kstrdup(name);
 	devclass->major = device_allocate_major();
 	list_append(&devclasses, &devclass->node);
 	return devclass;

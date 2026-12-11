@@ -438,7 +438,7 @@ static iso9660_inode_t *iso9660_entry2inode(iso9660_superblock_t *iso9660_superb
 	} else if (S_ISLNK(inode->vnode.mode)) {
 		char buf[256];
 		if (iso9660_extract_symlink(dentry, buf, sizeof(buf)) >= 0) {
-			inode->link = strdup(buf);
+			inode->link = kstrdup(buf);
 		}
 	}
 	return inode;

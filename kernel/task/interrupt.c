@@ -64,7 +64,7 @@ int page_fault_handler(registers_t *frame) {
 
 		char *name = NULL;
 		if (seg->flags & VMM_FLAG_ANONYMOUS) {
-			name = strdup("[anonymous]");
+			name = kstrdup("[anonymous]");
 		} else {
 			name = vfs_dentry_path(seg->fd->dentry);
 		}

@@ -220,7 +220,7 @@ void do_proc_deletion(void);
 static inline void proc_set_cmdline(process_t *proc, const char *cmdline) {
 	spinlock_acquire(&proc->proc_lock);
 	kfree(proc->cmdline);
-	proc->cmdline = strdup(cmdline);
+	proc->cmdline = kstrdup(cmdline);
 	spinlock_release(&proc->proc_lock);
 }
 

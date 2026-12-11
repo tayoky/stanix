@@ -10,7 +10,7 @@
 void init_kout(void) {
 	kstatusf("init kout... ");
 	const char *kout_option = kcmdline_get_option("--kout");
-	char *dup = strdup(kout_option);
+	char *dup = kstrdup(kout_option);
 
 	static vfs_fd_t *kouts[8];
 	size_t kouts_count = 0;

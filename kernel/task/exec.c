@@ -165,7 +165,7 @@ int exec_file(registers_t *registers, vfs_fd_t *file, const char *path, const ch
 
 	// save path
 	// UNSAFE
-	char *saved_path = strdup(path);
+	char *saved_path = kstrdup(path);
 	if (!saved_path) return -ENOMEM;
 	exec.path = saved_path;
 
@@ -198,7 +198,7 @@ int exec_file(registers_t *registers, vfs_fd_t *file, const char *path, const ch
 		}
 
 		// UNSAFE
-		saved_argv[i] = strdup(value);
+		saved_argv[i] = kstrdup(value);
 		if (!saved_argv[i]) {
 			ret = -ENOMEM;
 			goto free_argv;
@@ -234,7 +234,7 @@ int exec_file(registers_t *registers, vfs_fd_t *file, const char *path, const ch
 		}
 
 		// UNSAFE
-		saved_envp[i] = strdup(value);
+		saved_envp[i] = kstrdup(value);
 		if (!saved_envp[i]) {
 			ret = -ENOMEM;
 			goto free_envp;

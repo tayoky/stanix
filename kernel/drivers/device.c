@@ -71,7 +71,7 @@ int device_register(device_t *device, const char *fmt, dev_t number) {
 	if (fmt) {
 		char name[256];
 		snprintf(name, sizeof(name), fmt, minor(number));
-		device->name = strdup(name);
+		device->name = kstrdup(name);
 	} else if (device->devnode) {
 		// take the name direcly from the bus subsystem
 		device->name = device_get_dup_name(device->devnode);

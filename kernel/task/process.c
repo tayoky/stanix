@@ -175,7 +175,7 @@ process_t *proc_new(void (*func)(void *arg), void *arg) {
 		proc_set_cred(proc, get_current_cred());
 		rcu_release_read();
 		proc->umask       = current_proc->umask;
-		proc->cmdline     = strdup(current_proc->cmdline);
+		proc->cmdline     = kstrdup(current_proc->cmdline);
 		proc->vfs_context.root = vfs_context_get_root(&current_proc->vfs_context);
 		proc->vfs_context.cwd  = vfs_context_get_cwd(&current_proc->vfs_context);
 		proc->exe         = vfs_dentry_ref(current_proc->exe);
@@ -189,7 +189,7 @@ process_t *proc_new(void (*func)(void *arg), void *arg) {
 		// init with sane values
 		proc_set_cred(proc, &default_cred);
 		proc->umask  = 022;
-		proc->cmdline = strdup("unknown");
+		proc->cmdline = kstrdup("unknown");
 		proc->vfs_context.root = vfs_get_dentry("/", 0);
 		proc->vfs_context.cwd  = vfs_get_dentry("/", 0);
 		proc_ref(proc);

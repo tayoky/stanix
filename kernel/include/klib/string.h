@@ -18,7 +18,7 @@ char *strchr(const char *str, int c);
 char *strrchr(const char *str, int c);
 char *strstr(const char *s1, const char *s2);
 
-char *strdup(const char *str) ATTR_MALLOC(kfree, 1);
+char *kstrdup(const char *str) ATTR_MALLOC(kfree, 1);
 
 char *strcat(char *dest, const char *src);
 char *strtok_r(char *str, const char *delim, char **saveptr);

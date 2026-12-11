@@ -374,7 +374,7 @@ static void create_pci_dev(uint8_t bus, uint8_t device, uint8_t function, void *
 	pci_dev_t *pci_dev = kmalloc(sizeof(pci_dev_t));
 	memset(pci_dev, 0, sizeof(pci_dev_t));
 	pci_dev->devnode.type = BUS_PCI;
-	pci_dev->devnode.name = strdup(name);
+	pci_dev->devnode.name = kstrdup(name);
 	pci_dev->device_id    = deviceID;
 	pci_dev->vendor_id    = vendorID;
 	pci_dev->class        = pci_config_read8(bus, device, function, PCI_CONFIG_BASE_CLASS);

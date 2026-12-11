@@ -166,7 +166,7 @@ static ssize_t proc_read(vfs_fd_t *fd, void *buf, off_t offset, size_t count) {
 
 			char *name = NULL;
 			if (seg->flags & VMM_FLAG_ANONYMOUS) {
-				name = strdup("[anonymous]");
+				name = kstrdup("[anonymous]");
 			} else {
 				name = vfs_dentry_path(seg->fd->dentry);
 			}

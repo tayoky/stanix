@@ -429,7 +429,7 @@ char *vfs_dentry_path(vfs_dentry_t *dentry) {
 		goto unreachable;
 	}
 	if (dentry->flags & VFS_DENTRY_FLAG_UNLINKED) {
-		return strdup("(deleted)");
+		return kstrdup("(deleted)");
 	}
 	
 	vfs_dentry_t *top;
@@ -453,11 +453,11 @@ char *vfs_dentry_path(vfs_dentry_t *dentry) {
 	}
 	if (dentry != top) {
 unreachable:
-		return strdup("(unreachable)");
+		return kstrdup("(unreachable)");
 	}
 	if (!path[i]) {
 		// we do not want root to appear as an empty string
-		return strdup("/");
+		return kstrdup("/");
 	}
-	return strdup(path + i);
+	return kstrdup(path + i);
 }
