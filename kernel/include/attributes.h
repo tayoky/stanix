@@ -3,10 +3,11 @@
 
 #if defined(__GNUC__) || defined(__clang__)
 #define ATTR_MUST_USE __attribute__((warn_unused_result))
-#define ATTR_MALLOC __attribute__((malloc))
+#define ATTR_MALLOC(deallocator, index) __attribute__((malloc(deallocator, index)))
 #define ATTR_PURE __attribute__((pure))
 #define ATTR_NORETURN __attribute__((noreturn))
 #define ATTR_RETURN_NONNULL __attribute__((returns_nonnull))
+#define ATTR_ALLOC_SIZE(...) __attribute__((alloc_size(__VA_ARGS__)))
 #endif
 
 #ifdef __clang__

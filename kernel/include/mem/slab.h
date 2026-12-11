@@ -1,6 +1,7 @@
 #ifndef KERNEL_SLAB_H
 #define KERNEL_SLAB_H
 
+#include <kernel/attributes.h>
 #include <kernel/spinlock.h>
 #include <kernel/list.h>
 #include <stddef.h>
@@ -58,7 +59,7 @@ void slab_destroy(slab_cache_t *slab_cache);
 list_t *slab_get_list(void);
 
 
-void *slab_alloc(slab_cache_t *slab_cache);
 void slab_free(void *ptr);
+void *slab_alloc(slab_cache_t *slab_cache) ATTR_MALLOC(slab_free, 1);
 
 #endif

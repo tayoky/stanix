@@ -4,7 +4,6 @@
 #include <kernel/page.h>
 #include <kernel/allocflags.h>
 #include <kernel/attributes.h>
-#include <kernel/spinlock.h>
 #include <sys/types.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -25,19 +24,25 @@ typedef struct heap_segment {
 void init_kheap(void);
 
 /**
+ * @brief free space in the kernel heap
+ * @param ptr a pointer to the memory region to free
+ */
+void kfree(void *ptr);
+
+/**
  * @brief allocate space in kernel heap
  * @param amount the amount of memory to allocate
  * @param flags flags to change the behaviour of the function, see ALLOC_FLAG_XXX constants
  * @return an pointer to the allocated region
  */
-ATTR_MUST_USE ATTR_MALLOC void *kmalloc_flags(size_t amount, int flags) ATTR_OWNERSHIP_RETURN(kmalloc, 1);
+ATTR_MUST_USE void *kmalloc_flags(size_t amount, int flags) ATTR_MALLOC(kfree, 1) ATTR_ALLOC_SIZE(1);
 
 /**
  * @brief allocate space in kernel heap
  * @param amount the amount of memory to allocate
  * @return a pointer to the allocated region or NULL on error
  */
-ATTR_MUST_USE ATTR_MALLOC static inline void *kmalloc(size_t amount) ATTR_OWNERSHIP_RETURN(kmalloc, 1) {
+ATTR_MUST_USE ATTR_MALLOC(kfree, 1) ATTR_ALLOC_SIZE(1) static inline void *kmalloc(size_t amount) {
 	return kmalloc_flags(amount, 0);
 }
 
@@ -46,13 +51,7 @@ ATTR_MUST_USE ATTR_MALLOC static inline void *kmalloc(size_t amount) ATTR_OWNERS
  * @param amount the amount of memory to allocate
  * @return a pointer to the allocated region or NULL on error
  */
-ATTR_MUST_USE ATTR_MALLOC void *kzalloc(size_t amount) ATTR_OWNERSHIP_RETURN(kmalloc, 1);
-
-/**
- * @brief free space in the kernel heap
- * @param ptr a pointer to the memory region to free
- */
-void kfree(void *ptr) ATTR_OWNERSHIP_TAKE(kmalloc, 1);
+ATTR_MUST_USE void *kzalloc(size_t amount) ATTR_MALLOC(kfree, 1) ATTR_ALLOC_SIZE(1);
 
 /**
  * @brief reallocate a block with a different size
@@ -61,7 +60,7 @@ void kfree(void *ptr) ATTR_OWNERSHIP_TAKE(kmalloc, 1);
  * @param flags flags to change the behaviour of the function, see ALLOC_FLAG_XXX constants
  * @return a pointer to the newly allocated region or NULL on error
  */
-ATTR_MUST_USE ATTR_MALLOC void *krealloc_flags(void *ptr, size_t new_size, int flags);
+ATTR_MUST_USE void *krealloc_flags(void *ptr, size_t new_size, int flags) ATTR_ALLOC_SIZE(2);
 
 /**
  * @brief reallocate a block with a different size
@@ -69,7 +68,7 @@ ATTR_MUST_USE ATTR_MALLOC void *krealloc_flags(void *ptr, size_t new_size, int f
  * @param new_size the new size of the flag (can be 0)
  * @return a pointer to the newly allocated region or NULL on error
  */
-ATTR_MUST_USE ATTR_MALLOC static inline void *krealloc(void *ptr, size_t new_size) {
+ATTR_MUST_USE ATTR_ALLOC_SIZE(2) static inline void *krealloc(void *ptr, size_t new_size) {
 	return krealloc_flags(ptr, new_size, 0);
 }
 

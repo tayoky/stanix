@@ -336,8 +336,8 @@ close_font:
 		vfs_close(font_file);
 free_fbcon:
 		kfree(fbcon->back_buffer);
-		kfree(fbcon);
 		vfs_close(fbcon->framebuffer_dev);
+		kfree(fbcon);
 		return;
 	}
 
