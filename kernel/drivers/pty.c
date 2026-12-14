@@ -1,5 +1,4 @@
 #include <kernel/device.h>
-#include <kernel/kernel.h>
 #include <kernel/kheap.h>
 #include <kernel/print.h>
 #include <kernel/userspace.h>

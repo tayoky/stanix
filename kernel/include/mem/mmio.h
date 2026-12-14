@@ -1,6 +1,7 @@
 #ifndef KERNEL_MMIO_H
 #define KERNEL_MMIO_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 /**

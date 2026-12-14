@@ -1,5 +1,4 @@
 #include <kernel/arch.h>
-#include <kernel/kernel.h>
 #include <kernel/module.h>
 #include <kernel/panic.h>
 #include <kernel/print.h>

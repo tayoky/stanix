@@ -1,7 +1,6 @@
 #include <kernel/arch.h>
 #include <kernel/interrupt.h>
 #include <kernel/irq.h>
-#include <kernel/kernel.h>
 #include <kernel/pit.h>
 #include <kernel/port.h>
 #include <kernel/print.h>

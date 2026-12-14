@@ -1,10 +1,10 @@
-#include <kernel/kernel.h>
 #include <kernel/print.h>
 #include <kernel/string.h>
 #include <kernel/slab.h>
 #include <kernel/pmm.h>
 #include <kernel/mmu.h>
 #include <kernel/config.h>
+#include <errno.h>
 
 static list_t slabs_list;
 

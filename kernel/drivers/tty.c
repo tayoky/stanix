@@ -1,4 +1,3 @@
-#include <kernel/kernel.h>
 #include <kernel/kheap.h>
 #include <kernel/print.h>
 #include <kernel/scheduler.h>

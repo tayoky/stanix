@@ -1,7 +1,6 @@
 #include <kernel/module.h>
 #include <kernel/print.h>
 #include <kernel/vfs.h>
-#include <kernel/kernel.h>
 #include <kernel/paging.h>
 #include <kernel/mmio.h>
 #include <module/pci.h>

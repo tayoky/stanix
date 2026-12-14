@@ -1,6 +1,5 @@
 #include <kernel/arch.h>
 #include <kernel/irq.h>
-#include <kernel/kernel.h>
 #include <kernel/print.h>
 
 void init_arch_irq(void) {

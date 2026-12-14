@@ -1,6 +1,5 @@
 #include <kernel/module.h>
 #include <kernel/string.h>
-#include <kernel/kernel.h>
 #include <kernel/kheap.h>
 #include <kernel/print.h>
 #include <kernel/port.h>

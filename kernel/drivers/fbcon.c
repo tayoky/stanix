@@ -2,7 +2,6 @@
 #include <kernel/fbcon.h>
 #include <kernel/framebuffer.h>
 #include <kernel/cmdline.h>
-#include <kernel/kernel.h>
 #include <kernel/kheap.h>
 #include <kernel/print.h>
 #include <kernel/string.h>
@@ -386,7 +385,7 @@ free_fbcon:
 		kinfof("terminal emulator init but can't create device /dev/tty0\n");
 		goto free_fbcon;
 	}
-	
+
 	kok();
 	kinfof("succefuly load font from file %s\n", font_path);
 }

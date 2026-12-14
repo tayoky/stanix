@@ -1,6 +1,5 @@
 #include <kernel/time.h>
 #include <kernel/sleep.h>
-#include <kernel/kernel.h>
 #include <kernel/scheduler.h>
 #include <kernel/spinlock.h>
 #include <kernel/print.h>

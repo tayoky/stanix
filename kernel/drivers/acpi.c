@@ -1,6 +1,5 @@
 #include <kernel/acpi.h>
 #include <kernel/cmdline.h>
-#include <kernel/kernel.h>
 #include <kernel/mmu.h>
 #include <kernel/print.h>
 #include <kernel/string.h>

@@ -1,7 +1,6 @@
 #include <kernel/acpi.h>
 #include <kernel/arch.h>
 #include <kernel/irq.h>
-#include <kernel/kernel.h>
 #include <kernel/kheap.h>
 #include <kernel/mmio.h>
 #include <kernel/print.h>

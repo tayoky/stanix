@@ -1,7 +1,6 @@
 #include <kernel/arch.h>
 #include <kernel/asm.h>
 #include <kernel/irq.h>
-#include <kernel/kernel.h>
 
 static irq_chip_t pic_chip;
 

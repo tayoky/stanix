@@ -2,7 +2,6 @@
 #include <kernel/framebuffer.h>
 #include <kernel/userspace.h>
 #include <kernel/process.h>
-#include <kernel/kernel.h>
 #include <kernel/string.h>
 #include <kernel/device.h>
 #include <kernel/print.h>

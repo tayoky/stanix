@@ -1,6 +1,5 @@
 #include <kernel/device.h>
 #include <kernel/earlycon.h>
-#include <kernel/kernel.h>
 #include <kernel/print.h>
 #include <kernel/serial.h>
 #include <kernel/cmdline.h>

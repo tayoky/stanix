@@ -1,5 +1,4 @@
 #include <kernel/userspace.h>
-#include <kernel/kernel.h>
 #include <kernel/paging.h>
 #include <kernel/print.h>
 #include <kernel/process.h>

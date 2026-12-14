@@ -1,6 +1,5 @@
 #include <kernel/assert.h>
 #include <kernel/bootinfo.h>
-#include <kernel/kernel.h>
 #include <kernel/page.h>
 #include <kernel/panic.h>
 #include <kernel/pmm.h>

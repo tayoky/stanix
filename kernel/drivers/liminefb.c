@@ -1,6 +1,5 @@
 #include <kernel/framebuffer.h>
 #include <kernel/bootinfo.h>
-#include <kernel/kernel.h>
 #include <kernel/limine.h>
 #include <kernel/string.h>
 #include <kernel/kheap.h>

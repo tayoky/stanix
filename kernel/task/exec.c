@@ -1,5 +1,4 @@
 #include <kernel/exec.h>
-#include <kernel/kernel.h>
 #include <kernel/print.h>
 #include <kernel/process.h>
 #include <kernel/string.h>

@@ -1,4 +1,3 @@
-#include <kernel/kernel.h>
 #include <kernel/avltree.h>
 #include <kernel/mmu.h>
 #include <kernel/pmm.h>

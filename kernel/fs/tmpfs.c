@@ -1,7 +1,6 @@
 #include <kernel/assert.h>
 #include <kernel/userspace.h>
 #include <kernel/cache.h>
-#include <kernel/kernel.h>
 #include <kernel/kheap.h>
 #include <kernel/list.h>
 #include <kernel/print.h>

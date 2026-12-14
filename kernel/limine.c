@@ -1,7 +1,6 @@
 #include <kernel/limine.h>
 #include <kernel/bootinfo.h>
 #include <kernel/acpi.h>
-#include <kernel/kernel.h>
 #include <kernel/cmdline.h>
 #include <kernel/mmu.h>
 #include <kernel/print.h>

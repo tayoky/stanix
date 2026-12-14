@@ -1,4 +1,3 @@
-#include <kernel/kernel.h>
 #include <kernel/mmio.h>
 #include <kernel/mmu.h>
 

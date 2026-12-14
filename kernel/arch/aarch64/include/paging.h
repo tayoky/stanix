@@ -2,7 +2,6 @@
 #define PAGING_H
 #include <stdint.h>
 #include <kernel/page.h>
-#include <kernel/kernel.h>
 
 void init_paging(void);
 /// @brief create an new PMLT4 and map all kernel modules and framebuffers

@@ -1,8 +1,6 @@
 #include <kernel/sys.h>
 #include <kernel/scheduler.h>
 #include <kernel/print.h>
-#include <kernel/kernel.h>
-#include <kernel/print.h>
 #include <kernel/page.h>
 #include <kernel/mmu.h>
 #include <kernel/time.h>

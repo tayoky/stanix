@@ -1,6 +1,5 @@
 #include <kernel/arch.h>
 #include <kernel/asm.h>
-#include <kernel/kernel.h>
 #include <kernel/kheap.h>
 #include <kernel/list.h>
 #include <kernel/mmu.h>

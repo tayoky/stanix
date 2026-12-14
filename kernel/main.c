@@ -1,6 +1,5 @@
 #include <kernel/limine.h>
 #include <kernel/serial.h>
-#include <kernel/kernel.h>
 #include <kernel/asm.h>
 #include <kernel/print.h>
 #include <kernel/pmm.h>
@@ -39,9 +38,6 @@
 #include <kernel/elf.h>
 #include <kernel/shebang.h>
 #include <sys/time.h>
-
-static kernel_table master_kernel_table;
-kernel_table *kernel = &master_kernel_table;
 
 static void print_license(void) {
 	kinfof("the STANIX kernel\n");

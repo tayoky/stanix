@@ -1,5 +1,4 @@
 #include <kernel/bootinfo.h>
-#include <kernel/kernel.h>
 #include <kernel/pmm.h>
 #include <kernel/print.h>
 #include <kernel/string.h>

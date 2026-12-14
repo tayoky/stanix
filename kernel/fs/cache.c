@@ -1,7 +1,6 @@
 #include <kernel/assert.h>
 #include <kernel/cache.h>
 #include <kernel/oneshot.h>
-#include <kernel/kernel.h>
 #include <kernel/pmm.h>
 #include <kernel/print.h>
 #include <kernel/signal.h>
