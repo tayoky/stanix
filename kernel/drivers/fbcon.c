@@ -386,11 +386,7 @@ free_fbcon:
 		kinfof("terminal emulator init but can't create device /dev/tty0\n");
 		goto free_fbcon;
 	}
-
-	vfs_fd_t *tty = vfs_open("/dev/tty0", O_WRONLY);
-	kfprintf(tty, "[" COLOR_YELLOW "infos" COLOR_RESET "] PMM, VMM vfs tmpFS and other aready init \n");
-	vfs_close(tty);
-
+	
 	kok();
 	kinfof("succefuly load font from file %s\n", font_path);
 }

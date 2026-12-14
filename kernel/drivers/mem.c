@@ -40,7 +40,7 @@ static ssize_t mem_write(vfs_fd_t *fd, const void *buf, off_t offset, size_t cou
 	case MINOR_FULL:
 		return -ENOSPC;
 	case MINOR_KMSG:
-		kprint_buf(buf, count);
+		kout_buf(buf, count);
 		return count;
 	case MINOR_TTYBOOT:;
 		const char *c = buf;

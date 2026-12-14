@@ -6,37 +6,38 @@
 
 struct vfs_fd;
 
-void kprint_buf(const char *buf, size_t size);
+void init_kout(void);
+
 int sprintf(char *str, const char *fmt, ...);
 int vsprintf(char *buf, const char *fmt, va_list args);
 int snprintf(char *str, size_t maxlen, const char *fmt, ...);
 int vsnprintf(char *buf, size_t maxlen, const char *fmt, va_list args);
 
-void kvfprintf(struct vfs_fd *node, const char *fmt, va_list args);
-void kfprintf(struct vfs_fd *node, const char *fmt, ...);
-void kvprintf(const char *fmt, va_list args);
-void kprintf(const char *fmt, ...);
+
+void kout_buf(const char *buf, size_t size);
+void kout_vformat(const char *fmt, va_list args);
+void kout_format(const char *fmt, ...);
 void kok(void);
 void kfail(void);
 
-void __kprint(const char *filename, long line, int level, const char *fmt, ...);
+void __kprintf(const char *filename, long line, int level, const char *fmt, ...);
 
-#define kprint(level, ...) __kprint(__FILE__, __LINE__, level, __VA_ARGS__)
+#define kprintf(level, ...) __kprintf(__FILE__, __LINE__, level, __VA_ARGS__)
 
-#define LOG_DEBUG   1
-#define LOG_INFO    2
-#define LOG_STATUS  3
-#define LOG_WARNING 4
-#define LOG_ERROR   5
-#define LOG_FATAL   6
+#define KOUT_DEBUG   1
+#define KOUT_INFO    2
+#define KOUT_STATUS  3
+#define KOUT_WARNING 4
+#define KOUT_ERROR   5
+#define KOUT_FATAL   6
 
 // some heplers
-#define kdebugf(...)   kprint(LOG_DEBUG  , __VA_ARGS__)
-#define kinfof(...)    kprint(LOG_INFO   , __VA_ARGS__)
-#define kstatusf(...)  kprint(LOG_STATUS , __VA_ARGS__)
-#define kwarningf(...) kprint(LOG_WARNING, __VA_ARGS__)
-#define kerrorf(...)   kprint(LOG_ERROR  , __VA_ARGS__)
-#define kfatalf(...)   kprint(LOG_FATAL  , __VA_ARGS__)
+#define kdebugf(...)   kprintf(KOUT_DEBUG  , __VA_ARGS__)
+#define kinfof(...)    kprintf(KOUT_INFO   , __VA_ARGS__)
+#define kstatusf(...)  kprintf(KOUT_STATUS , __VA_ARGS__)
+#define kwarningf(...) kprintf(KOUT_WARNING, __VA_ARGS__)
+#define kerrorf(...)   kprintf(KOUT_ERROR  , __VA_ARGS__)
+#define kfatalf(...)   kprintf(KOUT_FATAL  , __VA_ARGS__)
 
 // colors
 

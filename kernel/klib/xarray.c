@@ -387,17 +387,17 @@ static void xarray_debug_entry(uintptr_t entry, size_t depth) {
 	xarray_debug_depth(depth);
 
 	if (!entry) {
-		kprintf("NULL entry\n");
+		kdebugf("NULL entry\n");
 	} else if (xarray_entry_is_value(entry)) {
-		kprintf("value %p\n", xarray_entry_get_value(entry));
+		kdebugf("value %p\n", xarray_entry_get_value(entry));
 	} else {
 		xarray_node_t *node = xarray_entry_get_node(entry);
 		// NOTE : technlicly note safe safe mask isen't rcu
 		// but it's just for debug so ...
-		kprintf("xarray node of shift %ld and mask %lx\n", node->shift, node->full_mask);
+		kdebugf("xarray node of shift %ld and mask %lx\n", node->shift, node->full_mask);
 		for (size_t i = 0; i < XARRAY_ENTRIES_PER_NODE; i++) {
 			xarray_debug_depth(depth);
-			kprintf("at index %zu\n", i);
+			kdebugf("at index %zu\n", i);
 			uintptr_t current_entry = xarray_entry_fetch(&node->entries[i]);
 			xarray_debug_entry(current_entry, depth + 1);
 		}

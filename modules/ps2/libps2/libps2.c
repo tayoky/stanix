@@ -1,6 +1,46 @@
 #include <kernel/module.h>
 #include <module/ps2.h>
 
+static const char *ps2_device_type_to_string(ps2_device_id_t *device_id, char *buf, size_t buf_size) {
+	switch (*device_id[0]) {
+	case -1: // -1 mean no byte
+		return "Ancient AT keyboard";
+	case 0x00:
+		return "Standard PS/2 mouse";
+	case 0x03:
+		return "Mouse with scroll wheel";
+	case 0x04:
+		return "5-button mouse";
+	case 0xAB:
+		switch (*device_id[1]) {
+		case 0x83:
+		case 0xC1:
+			return "MF2 keyboard";
+		case 0x84:
+			return "Short Keyboard";
+		case 0x85:
+			return "122-Key Host Connect(ed) Keyboard";
+		case 0x86:
+			return "122-key keyboards";
+		default:
+			snprintf(buf, buf_size, "unknown keyboard %hhx:%hhx", *device_id[0], *device_id[1]);
+			return buf;
+		}
+		break;
+	case 0xAC:
+		switch (*device_id[1]) {
+		case 0xA1:
+			return "NCD Sun layout keyboard";
+		default:
+			goto unknown;
+		}
+	default:
+unknown:
+		snprintf(buf, buf_size, "unknown device : %hhx:%hhx", *device_id[0], *device_id[1]);
+		return buf;
+	}
+}
+
 int ps2_add_device(devnode_t *controller, ps2_dev_t *device) {
 	device->controller = controller;
 	if (ps2_send_command(device, PS2_DISABLE_SCANNING) != PS2_ACK) {
@@ -8,10 +48,9 @@ int ps2_add_device(devnode_t *controller, ps2_dev_t *device) {
 		return -ENODEV;
 	}
 
-	kinfof("found device : ");
 
 	if (ps2_send_command(device, PS2_IDENTIFY) != PS2_ACK) {
-		kprintf("unknown device\n");
+		kwarningf("identify failed\n");
 		return 0;
 	}
 
@@ -24,53 +63,9 @@ int ps2_add_device(devnode_t *controller, ps2_dev_t *device) {
 	device->device_id[0] = c0;
 	device->device_id[1] = c1;
 
-	switch (c0) {
-	case -1: //-1 mean no byte
-		kprintf("Ancient AT keyboard\n");
-		break;
-	case 0x00:
-		kprintf("Standard PS/2 mouse\n");
-		break;
-	case 0x03:
-		kprintf("Mouse with scroll wheel\n");
-		break;
-	case 0x04:
-		kprintf("5-button mouse\n");
-		break;
-	case 0xAB:
-		switch (c1) {
-		case 0x83:
-		case 0xC1:
-			kprintf("MF2 keyboard\n");
-			break;
-		case 0x84:
-			kprintf("Short Keyboard\n");
-			break;
-		case 0x85:
-			kprintf("122-Key Host Connect(ed) Keyboard\n");
-			break;
-		case 0x86:
-			kprintf("122-key keyboards\n");
-			break;
-		default:
-			kprintf("unknown keyboard %x:%x\n", c0, c1);
-			break;
-		}
-		break;
-	case 0xAC:
-		switch (c1) {
-		case 0xA1:
-			kprintf("NCD Sun layout keyboard\n");
-			break;
-		default:
-			kprintf("unknown device\n");
-			break;
-		}
-		break;
-	default:
-		kprintf("unknown device : %x:%x\n", c0, c1);
-		break;
-	}
+	char buf[256];
+	kinfof("found device : %s\n", ps2_device_type_to_string(&device->device_id, buf, sizeof(buf)));
+
 
 	bus_attach_child(controller, &device->devnode, NULL, UNIT_NOUNIT);
 	return 0;

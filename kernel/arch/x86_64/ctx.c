@@ -7,29 +7,29 @@
 
 extern uint64_t p_kernel_end[];
 
-void arch_registers_dump(registers_t *registers) {
+void arch_registers_dump(registers_t *registers, int level) {
 	registers_t current_registers;
 	if (!registers) {
 		arch_registers_save(&current_registers);
 		registers = &current_registers;
 	}
-    kprintf("==================== REGISTERS DUMP ====================\n");
-	kprintf("rax : 0x%p\tr8  : 0x%p\n", registers->rax, registers->r8);
-	kprintf("rbx : 0x%p\tr9  : 0x%p\n", registers->rbx, registers->r9);
-	kprintf("rcx : 0x%p\tr10 : 0x%p\n", registers->rcx, registers->r10);
-	kprintf("rdx : 0x%p\tr11 : 0x%p\n", registers->rdx, registers->r11);
-	kprintf("rsi : 0x%p\tr12 : 0x%p\n", registers->rsi, registers->r12);
-	kprintf("rdi : 0x%p\tr13 : 0x%p\n", registers->rdi, registers->r13);
-	kprintf("rbp : 0x%p\tr14 : 0x%p\n", registers->rbp, registers->r14);
-	kprintf("rsp : 0x%p\tr15 : 0x%p\n", registers->rsp, registers->r15);
-	kprintf("================== SPECIAL REGISTERS ===================\n");
-	kprintf("cr2 : 0x%p\n", registers->cr2);
-	kprintf("rip : 0x%p\n", registers->rip);
-	kprintf("cs  : 0x%p\tss  : 0x%p\n", registers->cs, registers->ss);
-	kprintf("es  : 0x%p\tds  : 0x%p\n", registers->es, registers->ds);
-	kprintf("gs  : 0x%p\tfs  : 0x%p\n", registers->gs, registers->fs);
-	kprintf("========================= FLAG =========================\n");
-	kprintf("flags: 0x%lx\n", registers->flags);
+    kprintf(level, "==================== REGISTERS DUMP ====================\n");
+	kprintf(level, "rax : 0x%p\tr8  : 0x%p\n", registers->rax, registers->r8);
+	kprintf(level, "rbx : 0x%p\tr9  : 0x%p\n", registers->rbx, registers->r9);
+	kprintf(level, "rcx : 0x%p\tr10 : 0x%p\n", registers->rcx, registers->r10);
+	kprintf(level, "rdx : 0x%p\tr11 : 0x%p\n", registers->rdx, registers->r11);
+	kprintf(level, "rsi : 0x%p\tr12 : 0x%p\n", registers->rsi, registers->r12);
+	kprintf(level, "rdi : 0x%p\tr13 : 0x%p\n", registers->rdi, registers->r13);
+	kprintf(level, "rbp : 0x%p\tr14 : 0x%p\n", registers->rbp, registers->r14);
+	kprintf(level, "rsp : 0x%p\tr15 : 0x%p\n", registers->rsp, registers->r15);
+	kprintf(level, "================== SPECIAL REGISTERS ===================\n");
+	kprintf(level, "cr2 : 0x%p\n", registers->cr2);
+	kprintf(level, "rip : 0x%p\n", registers->rip);
+	kprintf(level, "cs  : 0x%p\tss  : 0x%p\n", registers->cs, registers->ss);
+	kprintf(level, "es  : 0x%p\tds  : 0x%p\n", registers->es, registers->ds);
+	kprintf(level, "gs  : 0x%p\tfs  : 0x%p\n", registers->gs, registers->fs);
+	kprintf(level, "========================= FLAG =========================\n");
+	kprintf(level, "flags: 0x%lx\n", registers->flags);
 }
 
 static loaded_module_t *get_module(uintptr_t addr) {
@@ -67,10 +67,10 @@ static const char *get_func_name(uintptr_t addr) {
 	return name;
 }
 
-void arch_registers_stacktrace(registers_t *registers) {
-	kprintf("====================== STACK TRACE =====================\n");
-	kprintf("most recent call\n");
-	if (registers) kprintf("<0x%lx> %s\n", registers->rip, get_func_name(registers->rip));
+void arch_registers_stacktrace(registers_t *registers, int level) {
+	kprintf(level, "====================== STACK TRACE =====================\n");
+	kprintf(level, "most recent call\n");
+	if (registers) kprintf(level, "<0x%lx> %s\n", registers->rip, get_func_name(registers->rip));
 	uint64_t *rbp;
 	if (registers) {
 		rbp = (uint64_t *)registers->rbp;
@@ -81,14 +81,14 @@ void arch_registers_stacktrace(registers_t *registers) {
 		uintptr_t addr = *(rbp + 1);
 		loaded_module_t *module = get_module(addr);
 		if (module) {
-			kprintf("<%s+0x%lx> %s\n", module->meta->name, addr - (uintptr_t)module->meta->base, get_func_name(addr));
+			kprintf(level, "<%s+0x%lx> %s\n", module->meta->name, addr - (uintptr_t)module->meta->base, get_func_name(addr));
 		} else {
-			kprintf("<0x%lx> %s\n", addr, get_func_name(addr));
+			kprintf(level, "<0x%lx> %s\n", addr, get_func_name(addr));
 		}
 		rbp = (uint64_t *)(*rbp);
 	}
 
-	kprintf("older call\n");
+	kprintf(level, "older call\n");
 }
 
 long arch_fault_get_prot(registers_t *fault) {

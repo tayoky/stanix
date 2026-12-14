@@ -11,7 +11,7 @@ static int scsi_submit_command(ioreq_t *ioreq) {
 	scsi_driver_t *scsi_driver = container_of(scsi_command->device->bus->driver, scsi_driver_t, driver);
 	kdebugf("send ");
 	scsi_print_command(scsi_command);
-	kprintf("\n");
+	kout_format("\n");
 	return scsi_driver->submit_scsi_command(scsi_command->device->bus, scsi_command->device, scsi_command);
 }
 
@@ -128,20 +128,20 @@ static const char *scsi_opcode2str(uint8_t command) {
 }
 
 void scsi_print_command(scsi_command_t *command) {
-	kprintf("SCSI command ");
-	kprintf("opcode=%02hhx(%s) ", command->data.opcode, scsi_opcode2str(command->data.opcode));
-	kprintf("flags=%02hhx(", command->flags);
+	kout_format("SCSI command ");
+	kout_format("opcode=%02hhx(%s) ", command->data.opcode, scsi_opcode2str(command->data.opcode));
+	kout_format("flags=%02hhx(", command->flags);
 	int prev = 0;
 #define FLAG(x) \
 	if (command->flags & SCSI_CMD_ ## x) {\
-		if (prev) kprintf(", "); \
+		if (prev) kout_format(", "); \
 		prev = 1; \
-		kprintf(#x);\
+		kout_format(#x);\
 	}
 	FLAG(READ_BUF)
 	FLAG(WRITE_BUF)
 #undef FLAG
-	kprintf(")");
+	kout_format(")");
 }
 
 static const char *scsi_peripheral2str(uint8_t peripheral) {

@@ -226,7 +226,6 @@ int pmm_set_flags(int flags) {
 	} else {
 		int old_flags = bootstrap_flags;
 		bootstrap_flags = flags;
-		kdebugf("set %x\n", bootstrap_flags);
 		return old_flags;
 	}
 }

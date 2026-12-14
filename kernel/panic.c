@@ -22,21 +22,21 @@ ATTR_NORETURN void panic(const char *error, registers_t *fault) {
 		tid       = get_current_task()->tid;
 		stack_top = KSTACK_TOP(get_current_task()->kernel_stack);
 	}
-	kprintf(COLOR_RED "================= ERROR : KERNEL PANIC =================\n");
-	kprintf("error : %s\n", error);
-	if (fault) kprintf("code : 0x%lx\n", fault->err_code);
-	kprintf("========================= INFO =========================\n");
-	kprintf("tid : %ld\tstack top : 0x%p\n", tid, stack_top);
+	kfatalf(COLOR_RED "================= ERROR : KERNEL PANIC =================\n");
+	kfatalf("error : %s\n", error);
+	if (fault) kfatalf("code : 0x%lx\n", fault->err_code);
+	kfatalf("========================= INFO =========================\n");
+	kfatalf("tid : %ld\tstack top : 0x%p\n", tid, stack_top);
 
 	if (fault) {
-		arch_registers_dump(fault);
+		arch_registers_dump(fault, KOUT_FATAL);
 	} else {
-		kprintf("==================== REGISTERS DUMP ====================\n");
-		kprintf("unavailable\n");
+		kfatalf("==================== REGISTERS DUMP ====================\n");
+		kfatalf("unavailable\n");
 	}
-	arch_registers_stacktrace(fault);
+	arch_registers_stacktrace(fault, KOUT_FATAL);
 
-	kprintf(COLOR_RESET);
+	kfatalf(COLOR_RESET);
 	arch_halt();
 	__builtin_unreachable();
 }

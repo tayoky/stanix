@@ -55,21 +55,21 @@ static const char *error_msg[] = {
 };
 
 static void page_fault_info(registers_t *fault) {
-	kprintf("page fault at address 0x%lx\n", fault->cr2);
+	kerrorf("page fault at address 0x%lx\n", fault->cr2);
 	if (fault->err_code & 0x04)
-		kprintf("user");
+		kout_format("user");
 	else
-		kprintf("kernel");
-	kprintf(" tryied to ");
+		kout_format("kernel");
+	kout_format(" tryied to ");
 	if (fault->err_code & 0x10)
-		kprintf("execute");
+		kout_format("execute");
 	else if (fault->err_code & 0x02)
-		kprintf("write");
+		kout_format("write");
 	else
-		kprintf("read");
-	kprintf(" a ");
-	if (!(fault->err_code & 0x01)) kprintf("non ");
-	kprintf("present page\n");
+		kout_format("read");
+	kout_format(" a ");
+	if (!(fault->err_code & 0x01)) kout_format("non ");
+	kout_format("present page\n");
 }
 
 // TODO : move this to arch specific signal stuff
@@ -143,7 +143,7 @@ void isr_handler(registers_t *registers) {
 			return;
 		}
 
-		kprintf("error : 0x%lx\n", registers->err_type);
+		kerrorf("error : 0x%lx\n", registers->err_type);
 		if (registers->err_type < (sizeof(error_msg) / sizeof(char *))) {
 			// show info for page fault
 			if (registers->err_type == 14) {

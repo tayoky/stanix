@@ -81,8 +81,8 @@ void arch_set_kernel_stack(uintptr_t stack);
 void arch_set_tls(void *tls);
 int arch_registers_save(registers_t *registers);
 void arch_registers_load(registers_t *registers);
-void arch_registers_dump(registers_t *registers);
-void arch_registers_stacktrace(registers_t *registers);
+void arch_registers_dump(registers_t *registers, int level);
+void arch_registers_stacktrace(registers_t *registers, int level);
 
 static inline uintptr_t arch_fault_get_addr(registers_t *fault) {
 	return fault->cr2;

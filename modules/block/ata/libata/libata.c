@@ -33,7 +33,7 @@ static int ata_submit_command(ioreq_t *ioreq) {
 	ata_driver_t *ata_driver = container_of(ata_command->device->channel->driver, ata_driver_t, driver);
 	kdebugf("send ");
 	ata_print_command(ata_command);
-	kprintf("\n");
+	kout_format("\n");
 	return ata_driver->submit_ata_command(ata_command->device->channel, ata_command->device, ata_command);
 }
 
@@ -112,19 +112,19 @@ static const char *ata_opcode2str(uint8_t command) {
 }
 
 void ata_print_command(ata_command_t *command) {
-	kprintf("ATA command ");
-	kprintf("opcode=%02hhx(%s) ", command->regs.command, ata_opcode2str(command->regs.command));
-	kprintf("lba=%02hhx%02hhx%02hhx%02hhx%02hhx%02hhx ",
+	kout_format("ATA command ");
+	kout_format("opcode=%02hhx(%s) ", command->regs.command, ata_opcode2str(command->regs.command));
+	kout_format("lba=%02hhx%02hhx%02hhx%02hhx%02hhx%02hhx ",
 			command->regs.lba5, command->regs.lba4, command->regs.lba3,
 			command->regs.lba2, command->regs.lba1, command->regs.lba0);
-	kprintf("sectors_count=%02hhx%02hhx ", command->regs.sectors_count1, command->regs.sectors_count0);
-	kprintf("flags=%02hhx(", command->flags);
+	kout_format("sectors_count=%02hhx%02hhx ", command->regs.sectors_count1, command->regs.sectors_count0);
+	kout_format("flags=%02hhx(", command->flags);
 	int prev = 0;
 #define FLAG(x) \
 	if (command->flags & ATA_CMD_ ## x) {\
-		if (prev) kprintf(", "); \
+		if (prev) kout_format(", "); \
 		prev = 1; \
-		kprintf(#x);\
+		kout_format(#x);\
 	}
 	FLAG(SEND_LBA28)
 	FLAG(SEND_LBA48)
@@ -133,7 +133,7 @@ void ata_print_command(ata_command_t *command) {
 	FLAG(WRITE_BUF)
 	FLAG(PACKET_PROTOCOL)
 #undef FLAG
-	kprintf(")");
+	kout_format(")");
 }
 
 int libata_init(int argc, char **argv) {

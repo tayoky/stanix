@@ -43,7 +43,7 @@ static void print_loc(const source_location_t *loc) {
 }
 
 static void print_typename(const type_descriptor_t *type) {
-	kprintf("%s", type->type_name);
+	kout_format("%s", type->type_name);
 }
 
 static int type_is_signed(const type_descriptor_t *type) {
@@ -55,42 +55,42 @@ static void print_typevalue(const type_descriptor_t *type, uintptr_t value) {
 	case TK_INTEGER:;
 		switch (type->type_info) {
 		case 0x0006:
-			kprintf("%hhu", (unsigned char)value);
+			kout_format("%hhu", (unsigned char)value);
 			break;
 		case 0x0007:
-			kprintf("%hhd", (signed char)value);
+			kout_format("%hhd", (signed char)value);
 			break;
 		case 0x0008:
-			kprintf("%hu", (unsigned short)value);
+			kout_format("%hu", (unsigned short)value);
 			break;
 		case 0x0009:
-			kprintf("%hd", (short)value);
+			kout_format("%hd", (short)value);
 			break;
 		case 0x000a:
-			kprintf("%u", (unsigned int)value);
+			kout_format("%u", (unsigned int)value);
 			break;
 		case 0x000b:
-			kprintf("%d", (int)value);
+			kout_format("%d", (int)value);
 			break;
 		case 0x000c:
-			kprintf("%llu", (unsigned long long)value);
+			kout_format("%llu", (unsigned long long)value);
 			break;
 		case 0x000d:
-			kprintf("%lld", (long long)value);
+			kout_format("%lld", (long long)value);
 			break;
 		default:
-			kprintf("%lx", (unsigned long)value);
+			kout_format("%lx", (unsigned long)value);
 			break;
 		}
 		break;
 	case TK_UNKNOW:
 	default:
-		kprintf("unknow");
+		kout_format("unknow");
 		break;
 	}
-	kprintf("(");
+	kout_format("(");
 	print_typename(type);
-	kprintf(")");
+	kout_format(")");
 }
 
 #define DEF(name) void name(){\
@@ -104,16 +104,16 @@ void __ubsan_handle_type_mismatch_v1(const type_mismatch_data_t *data, void *poi
 
 	kdebugf("%s of ", data->type_check_kind == 0x01 ? "write" : "read");
 	print_typename(data->type);
-	kprintf(" on ");
+	kout_format(" on ");
 
 	uintptr_t alignment = 1UL << data->log_alignment;
 
 	if (!pointer) {
-		kprintf("null pointer\n");
+		kout_format("null pointer\n");
 	} else if ((uintptr_t)pointer & (alignment - 1)) {
-		kprintf("misaligned pointer at %p\n", pointer);
+		kout_format("misaligned pointer at %p\n", pointer);
 	} else {
-		kprintf("insufficient object size at %p\n", pointer);
+		kout_format("insufficient object size at %p\n", pointer);
 	}
 
 	panic("__ubsan_handle_type_mismatch_v1 reached", NULL);
@@ -126,23 +126,23 @@ void __ubsan_handle_pointer_overflow(const source_location_t *loc, void *base, v
 	kdebugf("pointer overflow of ");
 
 	if (base == NULL) {
-		kprintf("null pointer");
+		kout_format("null pointer");
 	} else {
-		kprintf("%p", base);
+		kout_format("%p", base);
 	}
 
 	if (base == result) {
-		kprintf(" without offset");
+		kout_format(" without offset");
 	} else {
-		kprintf(" with offset");
+		kout_format(" with offset");
 	}
 
-	kprintf(" resulting in ");
+	kout_format(" resulting in ");
 
 	if (result == NULL) {
-		kprintf("null pointer\n");
+		kout_format("null pointer\n");
 	} else {
-		kprintf("%p\n", result);
+		kout_format("%p\n", result);
 	}
 
 	panic("__ubsan_handle_pointer_overflow reached", NULL);
@@ -152,11 +152,11 @@ static void handle_overflow(const char *type, const char *middle, const overflow
 	print_loc(&data->loc);
 	kdebugf("%s of ", type);
 	print_typevalue(data->type, left);
-	kprintf(" %s ", middle);
+	kout_format(" %s ", middle);
 	print_typevalue(data->type, right);
-	kprintf(" cannot be represented in type ");
+	kout_format(" cannot be represented in type ");
 	print_typename(data->type);
-	kprintf("\n");
+	kout_format("\n");
 }
 
 void __ubsan_handle_add_overflow(const overflow_data_t *data, uintptr_t left, uintptr_t right) {
@@ -188,9 +188,9 @@ void __ubsan_handle_negate_overflow(const overflow_data_t *data, uintptr_t value
 	print_loc(&data->loc);
 	kdebugf("negation of ");
 	print_typevalue(data->type, value);
-	kprintf(" cannot be represented in type ");
+	kout_format(" cannot be represented in type ");
 	print_typename(data->type);
-	kprintf("\n");
+	kout_format("\n");
 
 	panic("__ubsan_handle_negate_overflow reached", NULL);
 }
@@ -202,13 +202,13 @@ void __ubsan_handle_shift_out_of_bounds(const shift_out_of_bounds_data_t *data, 
 	
 	kdebugf("shift exponent of ");
 	print_typevalue(data->shifted_type, shifted);
-	kprintf(" by ");
+	kout_format(" by ");
 	print_typevalue(data->exponent_type, exponent);
 
 	if (type_is_signed(data->exponent_type) && (intptr_t)exponent < 0) {
-		kprintf(" is negative\n");
+		kout_format(" is negative\n");
 	} else {
-		kprintf(" is too large\n");
+		kout_format(" is too large\n");
 	}
 
 	panic("__ubsan_handle_shift_out_of_bounds reached", NULL);

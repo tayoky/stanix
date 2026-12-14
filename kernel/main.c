@@ -12,7 +12,6 @@
 #include <kernel/framebuffer.h>
 #include <kernel/fbcon.h>
 #include <kernel/tty.h>
-#include <kernel/kout.h>
 #include <kernel/irq.h>
 #include <kernel/string.h>
 #include <kernel/sys.h>
@@ -45,18 +44,18 @@ static kernel_table master_kernel_table;
 kernel_table *kernel = &master_kernel_table;
 
 static void print_license(void) {
-	kinfof("the STANIX kernel\n"
-		"Copyright (C) 2024 - 2026 Tayoky\n"
-		"\n"
-		"This program is free software: you can redistribute it and/or modify\n"
-		"it under the terms of the GNU General Public License as published by\n"
-		"the Free Software Foundation, either version 3 of the License, or\n"
-		"(at your option) any later version.\n"
-		"\n"
-		"This program is distributed in the hope that it will be useful,\n"
-		"but WITHOUT ANY WARRANTY; without even the implied warranty of\n"
-		"MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the\n"
-		"GNU General Public License for more details.\n");
+	kinfof("the STANIX kernel\n");
+	kinfof("Copyright (C) 2024 - 2026 Tayoky\n");
+	kinfof("\n");
+	kinfof("This program is free software: you can redistribute it and/or modify\n");
+	kinfof("it under the terms of the GNU General Public License as published by\n");
+	kinfof("the Free Software Foundation, either version 3 of the License, or\n");
+	kinfof("(at your option) any later version.\n");
+	kinfof("\n");
+	kinfof("This program is distributed in the hope that it will be useful,\n");
+	kinfof("but WITHOUT ANY WARRANTY; without even the implied warranty of\n");
+	kinfof("MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the\n");
+	kinfof("GNU General Public License for more details.\n");
 }
 
 static void spawn_init(void) {
@@ -98,19 +97,19 @@ static void spawn_init(void) {
 
 // the generic entry point
 void kmain(void) {
-	kprintf("███████╗████████╗ █████╗ ███╗   ██╗██╗██╗  ██╗    \n");
-	kprintf("██╔════╝╚══██╔══╝██╔══██╗████╗  ██║██║╚██╗██╔╝    \n");
-	kprintf("███████╗   ██║   ███████║██╔██╗ ██║██║ ╚███╔╝     \n");
-	kprintf("╚════██║   ██║   ██╔══██║██║╚██╗██║██║ ██╔██╗     \n");
-	kprintf("███████║   ██║   ██║  ██║██║ ╚████║██║██╔╝ ██╗    \n");
-	kprintf("╚══════╝   ╚═╝   ╚═╝  ╚═╝╚═╝  ╚═══╝╚═╝╚═╝  ╚═╝    \n");
-	kprintf("                                                  \n");
-	kprintf("██╗  ██╗███████╗██████╗ ███╗   ██╗███████╗██╗     \n");
-	kprintf("██║ ██╔╝██╔════╝██╔══██╗████╗  ██║██╔════╝██║     \n");
-	kprintf("█████╔╝ █████╗  ██████╔╝██╔██╗ ██║█████╗  ██║     \n");
-	kprintf("██╔═██╗ ██╔══╝  ██╔══██╗██║╚██╗██║██╔══╝  ██║     \n");
-	kprintf("██║  ██╗███████╗██║  ██║██║ ╚████║███████╗███████╗\n");
-	kprintf("╚═╝  ╚═╝╚══════╝╚═╝  ╚═╝╚═╝  ╚═══╝╚══════╝╚══════╝\n");
+	kinfof("███████╗████████╗ █████╗ ███╗   ██╗██╗██╗  ██╗    \n");
+	kinfof("██╔════╝╚══██╔══╝██╔══██╗████╗  ██║██║╚██╗██╔╝    \n");
+	kinfof("███████╗   ██║   ███████║██╔██╗ ██║██║ ╚███╔╝     \n");
+	kinfof("╚════██║   ██║   ██╔══██║██║╚██╗██║██║ ██╔██╗     \n");
+	kinfof("███████║   ██║   ██║  ██║██║ ╚████║██║██╔╝ ██╗    \n");
+	kinfof("╚══════╝   ╚═╝   ╚═╝  ╚═╝╚═╝  ╚═══╝╚═╝╚═╝  ╚═╝    \n");
+	kinfof("                                                  \n");
+	kinfof("██╗  ██╗███████╗██████╗ ███╗   ██╗███████╗██╗     \n");
+	kinfof("██║ ██╔╝██╔════╝██╔══██╗████╗  ██║██╔════╝██║     \n");
+	kinfof("█████╔╝ █████╗  ██████╔╝██╔██╗ ██║█████╗  ██║     \n");
+	kinfof("██╔═██╗ ██╔══╝  ██╔══██╗██║╚██╗██║██╔══╝  ██║     \n");
+	kinfof("██║  ██╗███████╗██║  ██║██║ ╚████║███████╗███████╗\n");
+	kinfof("╚═╝  ╚═╝╚══════╝╚═╝  ╚═╝╚═╝  ╚═══╝╚══════╝╚══════╝\n");
 	print_license();
 
 	// memory failure during early boot is OOM
@@ -118,7 +117,7 @@ void kmain(void) {
 
 	init_bootinfo();
 	init_pmm();
-	kprintf("used pages: 0x%lx\n", pmm_get_used_pages());
+	kinfof("used pages: 0x%lx\n", pmm_get_used_pages());
 	init_mmu();
 	init_second_stage_pmm();
 	init_kheap();
