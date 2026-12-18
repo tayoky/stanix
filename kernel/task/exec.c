@@ -16,7 +16,7 @@ void exec_commit(exec_t *exec) {
 	exec->committed = 1;
 	// TODO : kill others threads
 	
-	vmm_unmap_all();
+	vmm_reset();
 
 	// close fds with CLOEXEC flags
 	xarray_acquire_read(&get_current_proc()->fd_table);

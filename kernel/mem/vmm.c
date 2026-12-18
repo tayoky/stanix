@@ -624,6 +624,14 @@ void vmm_space_unmap_all(vmm_space_t *space) {
 	rwsem_release_write(&space->lock);
 }
 
+void vmm_space_reset(vmm_space_t *space) {
+	rwsem_acquire_write(&space->lock);
+	vmm_space_unmap_all(space);
+	space->peak_size   = 0;
+	space->page_faults = 0;
+	rwsem_release_write(&space->lock);
+}
+
 int vmm_space_sync(vmm_space_t *space, vmm_seg_t *seg, uintptr_t start, uintptr_t end, int flags) {
 	(void)space;
 	mutex_acquire(&seg->lock);

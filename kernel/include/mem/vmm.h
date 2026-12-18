@@ -179,6 +179,19 @@ static inline void vmm_unmap_all(void) {
 }
 
 /**
+ * @brief unmap all segments and reset a specified address space
+ * @param space the address space to reset
+ */
+void vmm_space_reset(vmm_space_t *space);
+
+/**
+ * @brief unmap all segments and reset a specified address space
+ */
+static inline void vmm_reset(void) {
+	vmm_space_reset(vmm_get_current_space());
+}
+
+/**
  * @brief change the protections flags of a segment in a specfied address space
  * @param space the address space in which the segment is
  * @param seg the segment to change the protection of
