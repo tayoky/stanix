@@ -80,12 +80,16 @@ typedef struct nvme_device {
 typedef struct nvme_queue {
 	list_node_t *node;
 	nvme_device_t *device;
+	size_t active_commands_count;
+	list_t active_commands;
 	list_t pending_commands;
+	size_t size;
 } nvme_queue_t;
 
 typedef struct nvme_command {
 	ioreq_t ioreq;
 	iobuf_t iobuf;
+	list_node_t node;
 	nvme_submission_entry_t submission;
 	nvme_completion_entry_t completion;
 	nvme_queue_t *queue;
@@ -93,9 +97,9 @@ typedef struct nvme_command {
 
 typedef struct nvme_driver {
 	driver_t driver;
-	int (*submit_submission_entry)(devnode_t *controller, nvme_queue_t *queue, nvme_submission_entry_t *entry);
-	nvme_queue_t (*create_admin_queue)(devnode_t *controller, size_t size);
-	nvme_queue_t (*create_io_queue)(devnode_t *controller, size_t size);
+	int (*submit_nvme_command)(devnode_t *controller, nvme_queue_t *queue, nvme_command_t *command);
+	nvme_queue_t *(*create_admin_queue)(devnode_t *controller, nvme_device_t *device, size_t size);
+	nvme_queue_t *(*create_io_queue)(devnode_t *controller, nvme_device_t *device, size_t size);
 	void (*free_queue)(devnode_t *controller, nvme_queue_t *queue);
 } nvme_driver_t;
 
@@ -103,12 +107,12 @@ typedef struct nvme_device_driver {
 	driver_t driver;
 } nvme_device_driver_t;
 
-nvme_queue_t *nvme_device_create_io_queue(nvme_device_t *device, size_t size);
 nvme_queue_t *nvme_device_create_admin_queue(nvme_device_t *device, size_t size);
+nvme_queue_t *nvme_device_create_io_queue(nvme_device_t *device, size_t size);
 void nvme_queue_free(nvme_queue_t *queue);
 nvme_command_t *nvme_queue_create_command(nvme_queue_t *queue, nvme_submission_entry_t *submission);
-int nvme_queue_completion(nvme_queue_t *queue, nvme_completion_entry_t *completion);
-int nvme_queue_submission(nvme_queue_t *queue, nvme_submission_t *submission);
-nvme_device_t *nvme_create_device(devnode_t *controller);
+nvme_command_t *nvme_queue_get_command(nvme_queue_t *queue, nvme_command_id_t command_id);
+void nvme_queue_init(nvme_queue_t *queue, nvme_device_t *device, size_t size);
+nvme_device_t *nvme_create_device(devnode_t *controller, nvme_version_t *version, nvme_cap_t *capabilities);
 
 #endif
