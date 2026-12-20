@@ -1,0 +1,20 @@
+[[sources]]
+name = "infones"
+git = "https://github.com/jay-kumogata/InfoNES"
+commit = "4debf50a819ea3de9ddbd267ea4bc95560f35146"
+
+[[packages]]
+name = "infones"
+source = "infones"
+dependencies = ["sdl12-compat"]
+build_dependencies = ["tool-stanix-toolchain", "tool-cross-files", "tool-cmake", "tool-pkgconf"]
+configure = [
+	{ args = ["cmake", "-B", "${build_dir}", "-S", "${source_dir}", "--toolchain=${tools_dir}/tool-cross-files/lib/cross-files/${host}.cmake", "-DCMAKE_INSTALL_PREFIX=${prefix}", "-DSDL_INCLUDE_DIR=${sysroot}${prefix}/include/SDL", "-DSDL_LIBRARY=-lSDL"] },
+]
+build = [
+	{ args = ["cmake", "--build", "${build_dir}", "--parallel=${parallelism}"] },
+]
+install = [
+	{ args = ["mkdir", "-p", "${destdir}${prefix}/bin"] },
+	{ args = ["cp", "InfoNES", "${destdir}${prefix}/bin"] },
+]

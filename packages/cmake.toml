@@ -1,0 +1,20 @@
+[[sources]]
+name = "cmake"
+version = "4.0.0"
+tar = "https://github.com/Kitware/CMake/releases/download/v${version}/cmake-${version}.tar.gz"
+subdir = "cmake-${version}"
+
+[[tools]]
+name = "tool-cmake"
+version = "4.0.0"
+source = "cmake"
+dependencies = ["tool-pkgconf"]
+configure = [
+	{ args = ["${source_dir}/configure", "--prefix=${prefix}", "--parallel==${parallelism}"] },
+]
+build = [
+	{ args = ["make", "-j${parallelism}"] },
+]
+install = [
+	{ args = ["make", "install", "DESTDIR=${destdir}"] },
+]

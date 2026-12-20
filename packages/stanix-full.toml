@@ -1,0 +1,3 @@
+[[packages]]
+name = "stanix-full"
+dependencies = ["stanix-base", "stanix-dev", "stanix-games", "mtools", "ffmpeg", "mesa", "libarchive"]

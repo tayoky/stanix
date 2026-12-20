@@ -1,0 +1,17 @@
+[[sources]]
+name = "stanix-kernel"
+version = "0.2.1-indev"
+dir = "${top}/kernel"
+
+[[packages]]
+name = "stanix-kernel"
+version = "0.2.1-indev"
+source = "stanix-kernel"
+dependencies = ["tlibc", "stanix-kernel-headers", "stanix-libraries"]
+build_dependencies = ["tool-stanix-toolchain"]
+build = [
+	{ args = ["make", "-C", "${source_dir}", "CC=${host}-gcc", "NASM=nasm", "NM=${host}-nm", "BUILDDIR=${build_dir}"] },
+]
+install = [
+	{ args = ["make", "-C", "${source_dir}", "install-bin", "CC=${host}-gcc", "NASM=nasm", "NM=${host}-nm", "DESTDIR=${destdir}", "BUILDDIR=${build_dir}", "BINDIR=/boot"] },
+]

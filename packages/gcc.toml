@@ -1,0 +1,44 @@
+[[sources]]
+name = "gcc"
+version = "12.2.0"
+tar = "${gnu_mirror}/gnu/gcc/gcc-${version}/gcc-${version}.tar.gz"
+hash = "ac6b317eb4d25444d87cf29c0d141dedc1323a1833ec9995211b13e1a851261c"
+subdir = "gcc-${version}"
+build_dependencies = ["tool-autoconf-2.69", "tool-automake-1.15"]
+prepare = [
+	{ cwd = "${source_dir}/libstdc++-v3", args = ["autoconf"] },
+	{ cwd = "${source_dir}/libquadmath",  args = ["autoconf"] },
+	{ cwd = "${source_dir}/libssp",       args = ["autoconf"] },
+]
+
+[[tools]]
+name = "tool-gcc"
+version = "12.2.0"
+source = "gcc"
+dependencies = ["tool-binutils"]
+build_dependencies = ["tlibc-headers"]
+configure = [
+	{ args = ["${source_dir}/configure", "--target=${host}", "--prefix=${prefix}", "--with-sysroot=${sysroot}", "--disable-nls", "--enable-languages=c,c++", "--enable-initfini-array", "--disable-multilib", "--enable-shared", "--with-pic", "--enable-threads=posix"] },
+]
+build = [
+	{ args = ["make", "all-gcc", "-j${parallelism}"] },
+]
+install = [
+	{ args = ["make", "install-strip-gcc"] },
+]
+
+[[packages]]
+name = "gcc"
+version = "12.2.0"
+source = "gcc"
+dependencies = ["libgmp", "libmpfr", "libmpc", "binutils", "zlib"]
+build_dependencies = ["tool-stanix-toolchain"]
+configure = [
+	{ args = ["${source_dir}/configure", "--host=${host}", "--prefix=${prefix}", "--target=${host}", "--with-sysroot=/", "--with-build-sysroot=${sysroot}", "--with-system-zlib", "--disable-nls", "--enable-languages=c,c++", "--enable-initfini-array", "--disable-multilib", "--enable-shared", "--with-pic", "--enable-threads=posix", "CFLAGS=-D_Thread_local= "] },
+]
+build = [
+	{ args = ["make", "-j${parallelism}"] },
+]
+install = [
+	{ args = ["make", "install-strip", "DESTDIR=${destdir}"] },
+]

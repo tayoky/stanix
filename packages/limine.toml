@@ -1,0 +1,29 @@
+[[sources]]
+name = "limine-binaries"
+version = "9.3.3"
+git = "https://github.com/limine-bootloader/limine"
+tag = "v${version}-binary"
+
+[[tools]]
+name = "tool-limine-binaries"
+version = "9.3.3"
+source = "limine-binaries"
+build = [
+	{ args = ["make", "-C", "${source_dir}"] },
+]
+install = [
+	{ args = ["make", "-C", "${source_dir}", "install-strip", "DESTDIR=${destdir}", "PREFIX=${prefix}"] },
+]
+
+[[packages]]
+name = "limine-files"
+build_dependencies = ["tool-limine-binaries"]
+install = [
+	{ args = ["mkdir", "-p", "${destdir}/usr/include/kernel"] },
+	{ args = ["cp", "${tools_dir}/tool-limine-binaries/include/limine.h", "${destdir}/usr/include/kernel/"] },
+	{ args = ["mkdir", "-p", "${destdir}/boot/limine"] },
+	{ args = ["cp", "${tools_dir}/tool-limine-binaries/share/limine/limine-bios-cd.bin", "${destdir}/boot/limine"] },
+	{ args = ["cp", "${tools_dir}/tool-limine-binaries/share/limine/limine-bios-pxe.bin", "${destdir}/boot/limine"] },
+	{ args = ["cp", "${tools_dir}/tool-limine-binaries/share/limine/limine-bios.sys", "${destdir}/boot/limine"] },
+	{ args = ["cp", "${tools_dir}/tool-limine-binaries/share/limine/limine-uefi-cd.bin", "${destdir}/boot/limine"] },
+]

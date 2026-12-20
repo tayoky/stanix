@@ -1,0 +1,37 @@
+[[sources]]
+name = "python"
+version = "3.14.7"
+tar = "https://www.python.org/ftp/python/${version}/Python-${version}.tar.xz"
+hash = "3b48dac8fb59f62eaa67ac83c1eb12bda1b7a08406dd286e252c11a66be27f81"
+subdir = "Python-${version}"
+
+[[tools]]
+name = "tool-python"
+version = "3.14.7"
+source = "python"
+build_dependencies = ["tool-pkgconf"]
+configure = [
+	{ args = ["${source_dir}/configure", "--prefix=${prefix}", "--with-ensurepip=install", "--disable-ipv6", "--enable-shared", "--disable-test-modules"] },
+]
+build = [
+	{ args = ["make", "-j${parallelism}"] },
+]
+install = [
+	{ args = ["make", "install", "DESTDIR=${destdir}"] },
+]
+
+[[packages]]
+name = "python"
+version = "3.14.7"
+source = "python"
+dependencies = ["stanix-base", "libffi", "zlib", "libzstd"]
+build_dependencies = ["tool-python", "tool-stanix-toolchain"]
+configure = [
+	{ args = ["${source_dir}/configure", "--host=${host}", "--prefix=${prefix}", "--build=aarch64-linux", "--with-build-python=python3.14", "--with-ensurepip=install", "--disable-ipv6", "--enable-shared", "--disable-test-modules", "ac_cv_file__dev_ptmx=no", "ac_cv_file__dev_ptc=no"] },
+]
+build = [
+	{ args = ["make", "-j${parallelism}"] },
+]
+install = [
+	{ args = ["make", "install", "DESTDIR=${destdir}"] },
+]

@@ -1,0 +1,17 @@
+[[sources]]
+name = "stanix-modules"
+version = "0.2.1-indev"
+dir = "${top}/modules"
+
+[[packages]]
+name = "stanix-modules"
+version = "0.2.1-indev"
+source = "stanix-modules"
+dependencies = ["stanix-kernel"]
+build_dependencies = ["tool-stanix-toolchain"]
+build = [
+	{ args = ["make", "-C", "${source_dir}", "BUILDDIR=${build_dir}"] },
+]
+install = [
+	{ args = ["make", "-C", "${source_dir}", "install", "CC=${host}-gcc", "NASM=nasm", "DESTDIR=${destdir}", "BUILDDIR=${build_dir}", "MODDIR=/mod"] },
+]

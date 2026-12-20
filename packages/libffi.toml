@@ -1,0 +1,26 @@
+[[sources]]
+name = "libffi"
+version = "3.8.0"
+tar = "https://github.com/libffi/libffi/releases/download/v${version}/libffi-${version}.tar.gz"
+hash = "7da3e2d9a171eb0a038f592ecad3ff2bb2550f3496d87b3b29ad0cf4430c0db4"
+subdir = "libffi-${version}"
+build_dependencies = ["tool-autoconf-2.69", "tool-automake-1.15", "tool-libtool"]
+prepare = [
+	{ args = ["autoreconf", "-fiv"] },
+]
+
+[[packages]]
+name = "libffi"
+version = "3.8.0"
+source = "libffi"
+dependencies = ["stanix-base"]
+build_dependencies = ["tool-stanix-toolchain"]
+configure = [
+	{ args = ["${source_dir}/configure", "--host=${host}", "--prefix=${prefix}"] },
+]
+build = [
+	{ args = ["make", "-j${parallelism}"] },
+]
+install = [
+	{ args = ["make", "install-strip", "DESTDIR=${destdir}"] },
+]

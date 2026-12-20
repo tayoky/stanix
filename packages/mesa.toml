@@ -1,0 +1,21 @@
+[[sources]]
+name = "mesa"
+version = "25.0.7"
+tar = "https://mesa3d.org/archive/mesa-${version}.tar.xz"
+subdir = "mesa-${version}"
+
+[[packages]]
+name = "mesa"
+version = "25.0.7"
+source = "mesa"
+dependencies = ["zlib", "libstdcxx"]
+build_dependencies = ["tool-stanix-toolchain", "tool-cross-files", "tool-pkgconf", "tool-meson"]
+configure = [
+	{ args = ["meson", "setup", "${source_dir}", "--reconfigure", "--prefix=${prefix}", "--buildtype=release", "--cross-file=${tools_dir}/tool-cross-files/lib/cross-files/${host}.meson", "-D", "platforms=[]", "-D", "gallium-drivers=softpipe", "-D", "vulkan-drivers=[]", "-D", "valgrind=disabled", "-D", "glx=disabled", "-D", "osmesa=true", "-D", "llvm=disabled", "-Dc_args=-D_GNU_SOURCE"] },
+]
+build = [
+	{ args = ["meson", "compile"] },
+]
+install = [
+	{ args = ["meson", "install", "--destdir=${destdir}"] },
+]

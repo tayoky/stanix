@@ -1,0 +1,26 @@
+[[sources]]
+name = "m4"
+version = "1.4.21"
+tar = "${gnu_mirror}/gnu/m4/m4-${version}.tar.gz"
+hash = "38ae59f7a30bf9c108193cc5c25fbb06014f21e230c7ede2eff614f7b7c37ed8"
+subdir = "m4-${version}"
+build_dependencies = ["tool-autoconf-2.69", "tool-automake-1.18"]
+prepare = [
+	{ args = ["automake"] },
+]
+
+[[packages]]
+name = "m4"
+version = "1.4.21"
+source = "m4"
+dependencies = ["stanix-base"]
+build_dependencies = ["tool-stanix-toolchain"]
+configure = [
+	{ args = ["${source_dir}/configure", "--host=${host}", "--prefix=${prefix}"] },
+]
+build = [
+	{ args = ["make", "-j${parallelism}"] },
+]
+install = [
+	{ args = ["make", "install-strip", "DESTDIR=${destdir}"] },
+]

@@ -1,0 +1,20 @@
+[[sources]]
+name = "tlibc"
+version = "0.0.1"
+git = "${tayoky_mirror}/tlibc"
+commit = "72af559aff88a4245894628283848bb016165e50"
+
+[[packages]]
+name = "tlibc"
+version = "0.0.1"
+source = "tlibc"
+build_dependencies = ["tool-binutils", "tool-gcc"]
+configure = [
+	{ args = ["${source_dir}/configure", "--builddir=${build_dir}", "--host=${host}", "--prefix=/usr", "--enable-shared", "--enable-libk"] },
+]
+build = [
+	{ args = ["make", "-j${parallelism}"] },
+]
+install = [
+	{ args = ["make", "install", "DESTDIR=${destdir}"] },
+]

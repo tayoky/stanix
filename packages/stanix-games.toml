@@ -1,0 +1,3 @@
+[[packages]]
+name = "stanix-games"
+dependencies = ["stanix-base", "doom-shareware", "quake2-shareware", "nyancat", "infones"]

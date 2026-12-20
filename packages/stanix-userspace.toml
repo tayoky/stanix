@@ -1,0 +1,17 @@
+[[sources]]
+name = "stanix-userspace"
+version = "0.2.1-indev"
+dir = "${top}/userspace"
+
+[[packages]]
+name = "stanix-userspace"
+version = "0.2.1-indev"
+source = "stanix-userspace"
+dependencies = ["tlibc", "stanix-libraries", "stanix-modules"]
+build_dependencies = ["tool-stanix-toolchain", "tool-limine-binaries", "libtgui"]
+build = [
+	{ args = ["make", "-C", "${source_dir}", "BUILDDIR=${build_dir}"] },
+]
+install = [
+	{ args = ["make", "-C", "${source_dir}", "install", "DESTDIR=${destdir}", "BUILDDIR=${build_dir}"] },
+]

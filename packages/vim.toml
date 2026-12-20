@@ -1,0 +1,21 @@
+[[sources]]
+name = "vim"
+version = "9.2.1302"
+git = "https://github.com/vim/vim"
+tag = "v${version}"
+
+[[packages]]
+name = "vim"
+version = "9.2.1302"
+source = "vim"
+dependencies = ["ncurses"]
+build_dependencies = ["tool-stanix-toolchain"]
+configure = [
+	{ cwd = "${source_dir}", args = ["${source_dir}/configure", "--prefix=${prefix}", "--host=${host}", "--with-tlib=ncurses", "--disable-netbeans", "--disable-gtktest", "--disable-channel", "--with-wayland=no"] },
+]
+build = [
+	{ args = ["make", "-C", "${source_dir}", "-j", "${parallelism}"] },
+]
+install = [
+	{ args = ["make", "-C", "${source_dir}", "install", "DESTDIR=${destdir}"] },
+]

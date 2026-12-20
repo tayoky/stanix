@@ -1,0 +1,21 @@
+[[sources]]
+name = "tutils"
+version = "0.7.0"
+git = "${stanix_mirror}/tutils"
+commit = "bb7024f4dad684299a6c14f618adb0e66b36a601"
+
+[[packages]]
+name = "tutils"
+version = "0.7.0"
+source = "tutils"
+dependencies = ["tlibc"]
+build_dependencies = ["tool-stanix-toolchain"]
+configure = [
+	{ args = ["${source_dir}/configure", "--builddir=${build_dir}", "--host=${host}", "--prefix=/usr"] },
+]
+build = [
+	{ args = ["make", "-j${parallelism}"] },
+]
+install = [
+	{ args = ["make", "install", "DESTDIR=${destdir}", "BINDIR=/bin"] },
+]

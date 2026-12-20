@@ -1,0 +1,6 @@
+[[tools]]
+name = "tool-meson"
+dependencies = ["tool-python"]
+install = [
+	{ args = ["python3", "-m", "pip", "install", "--prefix=${prefix}", "meson", "ninja", "mako", "packaging", "PyYAML"] },
+]

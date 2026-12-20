@@ -1,0 +1,22 @@
+[[sources]]
+name = "ncurses"
+version = "6.5"
+tar = "${gnu_mirror}/gnu/ncurses/ncurses-${version}.tar.gz"
+hash = "136d91bc269a9a5785e5f9e980bc76ab57428f604ce3e5a5a90cebc767971cc6"
+subdir = "ncurses-${version}"
+
+[[packages]]
+name = "ncurses"
+version = "6.5"
+source = "ncurses"
+dependencies = ["stanix-base"]
+build_dependencies = ["tool-pkgconf", "tool-stanix-toolchain"]
+configure = [
+	{ args = ["${source_dir}/configure", "--host=${host}", "--prefix=${prefix}", "--with-pkg-config-libdir=${prefix}/lib/pkgconfig", "--enable-pc-files", "--enable-sigwinch", "--disable-widec", "--without-ada", "--without-dlsym", "--without-cxx-binding", "--with-shared", "--without-debug"] },
+]
+build = [
+	{ args = ["make", "-j${parallelism}"] },
+]
+install = [
+	{ args = ["make", "-C", "${build_dir}", "install", "DESTDIR=${destdir}"] },
+]

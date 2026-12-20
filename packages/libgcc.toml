@@ -1,0 +1,23 @@
+[[tools]]
+name = "tool-libgcc"
+version = "12.2.0"
+source = "gcc"
+dependencies = ["tlibc"]
+build_dependencies = ["tool-gcc"]
+build = [
+	{ args = ["make", "-C", "${build_dir}/../tool-gcc", "all-target-libgcc", "-j${parallelism}"] },
+]
+install = [
+	{ args = ["make", "-C", "${build_dir}/../tool-gcc", "install-strip-target-libgcc", "DESTDIR=${destdir}"] },
+]
+
+[[packages]]
+name = "libgcc_s"
+version = "12.2.0"
+dependencies = ["tlibc"]
+build_dependencies = ["tool-libgcc"]
+install = [
+	{ args = ["mkdir", "-p", "${destdir}/usr/lib"] },
+	{ args = ["cp", "-P", "${tools_dir}/tool-gcc/${host}/lib/libgcc_s.so", "${destdir}/usr/lib"] },
+	{ args = ["cp", "-P", "${tools_dir}/tool-gcc/${host}/lib/libgcc_s.so.1", "${destdir}/usr/lib"] },
+]

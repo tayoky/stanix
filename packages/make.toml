@@ -1,0 +1,22 @@
+[[sources]]
+name = "make"
+version = "4.4.1"
+tar = "${gnu_mirror}/gnu/make/make-${version}.tar.gz"
+hash = "dd16fb1d67bfab79a72f5e8390735c49e3e8e70b4945a15ab1f81ddb78658fb3"
+subdir = "make-${version}"
+
+[[packages]]
+name = "make"
+version = "4.4.1"
+source = "make"
+dependencies = ["stanix-base"]
+build_dependencies = ["tool-stanix-toolchain"]
+configure = [
+	{ args = ["${source_dir}/configure", "--host=${host}", "--prefix=${prefix}", "--without-guile", "--disable-job-server", "--disable-thread", "--disable-nls", "--disable-posix-spawn", "--enable-year-2038"] },
+]
+build = [
+	{ args = ["make", "-j${parallelism}"] },
+]
+install = [
+	{ args = ["make", "install-strip", "DESTDIR=${destdir}"] },
+]

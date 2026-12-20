@@ -1,0 +1,48 @@
+[[sources]]
+name = "pkgconf"
+version = "2.3.0"
+tar = "https://distfiles.ariadne.space/pkgconf/pkgconf-${version}.tar.gz"
+hash = "a2df680578e85f609f2fa67bd3d0fc0dc71b4bf084fc49119de84cd6ed28e723"
+subdir = "pkgconf-${version}"
+build_dependencies = ["tool-autoconf-2.72", "tool-automake-1.15", "tool-libtool"]
+prepare = [
+	{ args = ["autoreconf", "-fiv"] },
+]
+
+[[tools]]
+name = "tool-pkgconf"
+version = "2.3.0"
+source = "pkgconf"
+configure = [
+	{ args = ["${source_dir}/configure", "--prefix=${prefix}"] },
+]
+build = [
+	{ args = ["make", "-j${parallelism}"] },
+]
+install = [
+	{ args = ["make", "install", "DESTDIR=${destdir}"] },
+	{ args = ["ln", "-sf", "pkgconf", "${destdir}${prefix}/bin/pkg-config"] },
+	{ args = ["ln", "-sf", "pkgconf", "${destdir}${prefix}/bin/${host}-pkgconf"] },
+	{ args = ["ln", "-sf", "pkgconf", "${destdir}${prefix}/bin/${host}-pkg-config"] },
+	{ args = ["mkdir", "-p", "${destdir}${prefix}/share/pkgconfig/personality.d"] },
+]
+
+[[packages]]
+name = "pkgconf"
+version = "2.3.0"
+source = "pkgconf"
+dependencies = ["stanix-base"]
+build_dependencies = ["tool-stanix-toolchain"]
+configure = [
+	{ args = ["${source_dir}/configure", "--host=${host}", "--prefix=${prefix}", "--enable-shared"] },
+]
+build = [
+	{ args = ["make", "-j${parallelism}"] },
+]
+install = [
+	{ args = ["make", "install", "DESTDIR=${destdir}"] },
+	{ args = ["ln", "-sf", "pkgconf", "${destdir}${prefix}/bin/pkg-config"] },
+	{ args = ["ln", "-sf", "pkgconf", "${destdir}${prefix}/bin/${host}-pkgconf"] },
+	{ args = ["ln", "-sf", "pkgconf", "${destdir}${prefix}/bin/${host}-pkg-config"] },
+	{ args = ["mkdir", "-p", "${destdir}${prefix}/share/pkgconfig/personality.d"] },
+]

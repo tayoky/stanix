@@ -1,0 +1,21 @@
+[[sources]]
+name = "sdl3"
+version = "3.4.10"
+git = "https://github.com/libsdl-org/SDL"
+tag = "release-${version}"
+
+[[packages]]
+name = "sdl3"
+version = "3.4.10"
+source = "sdl3"
+dependencies = ["stanix-base"]
+build_dependencies = ["tool-stanix-toolchain", "tool-cross-files", "tool-cmake", "tool-pkgconf"]
+configure = [
+	{ args = ["cmake", "-B", "${build_dir}", "-S", "${source_dir}", "--toolchain=${tools_dir}/tool-cross-files/lib/cross-files/${host}.cmake", "-DCMAKE_INSTALL_PREFIX=${prefix}", "-DSDL_GPU=OFF", "-DSDL_CAMERA=OFF", "-DSDL_HAPTIC=OFF", "-DSDL_HIDAPI=OFF", "-DSDL_POWER=OFF", "-DSDL_SENSOR=OFF", "-DSDL_DIALOG=OFF", "-DSDL_TESTS=OFF", "-DSDL_ALSA=OFF", "-DSDL_JACK=OFF", "-DSDL_SNDIO=OFF", "-DSDL_PULSEAUDIO=OFF", "-DSDL_PIPEWIRE=OFF", "-DSDL_DISKAUDIO=OFF", "-DSDL_X11=OFF", "-DSDL_WAYLAND=OFF", "-DSDL_VULKAN=OFF", "-DSDL_DIRECTX=OFF", "-DSDL_KMSDRM=OFF", "-DSDL_DBUS=OFF", "-DSDL_UNIX_CONSOLE_BUILD=ON", "-DSDL_SHARED=ON", "-DSDL_VENDOR_INFO=Stanix"] },
+]
+build = [
+	{ args = ["cmake", "--build", "${build_dir}", "--parallel=${parallelism}"] },
+]
+install = [
+	{ args = ["cmake", "--install", "${build_dir}"], env = ["DESTDIR=${destdir}"] },
+]

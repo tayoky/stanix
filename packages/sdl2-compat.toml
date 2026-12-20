@@ -1,0 +1,21 @@
+[[sources]]
+name = "sdl2-compat"
+version = "2.32.70"
+git = "https://github.com/libsdl-org/sdl2-compat"
+tag = "release-${version}"
+
+[[packages]]
+name = "sdl2-compat"
+version = "2.32.70"
+source = "sdl2-compat"
+dependencies = ["sdl3"]
+build_dependencies = ["tool-stanix-toolchain", "tool-cross-files", "tool-cmake", "tool-pkgconf"]
+configure = [
+	{ args = ["cmake", "-B", "${build_dir}", "-S", "${source_dir}", "--toolchain=${tools_dir}/tool-cross-files/lib/cross-files/${host}.cmake", "-DCMAKE_INSTALL_PREFIX=${prefix}", "-DSDL2COMPAT_X11=OFF", "-DSDL2COMPAT_TESTS=OFF", "-DSDL2COMPAT_VENDOR_INFO=Stanix"] },
+]
+build = [
+	{ args = ["cmake", "--build", "${build_dir}", "--parallel=${parallelism}"] },
+]
+install = [
+	{ args = ["cmake", "--install", "${build_dir}"], env = ["DESTDIR=${destdir}"] },
+]

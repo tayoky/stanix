@@ -1,0 +1,19 @@
+[[sources]]
+name = "doomgeneric"
+git = "https://github.com/ozkl/doomgeneric.git"
+commit = "dd975839780b4c957c4597f77ccadc3dc592a038"
+
+[[packages]]
+name = "doomgeneric"
+source = "doomgeneric"
+dependencies = ["stanix-base"]
+build_dependencies = ["tool-stanix-toolchain"]
+configure = [
+]
+build = [
+	{ args = ["make", "-C", "${source_dir}/doomgeneric", "-f", "Makefile.stanix", "SYSROOT=${sysroot}", "CC=${host}-gcc"] },
+]
+install = [
+	{ args = ["mkdir", "-p", "${destdir}${prefix}/bin"] },
+	{ args = ["cp", "${source_dir}/doomgeneric/doom", "${destdir}${prefix}/bin"] },
+]

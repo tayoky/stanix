@@ -1,0 +1,21 @@
+[[sources]]
+name = "ffmpeg"
+version = "8.1.2"
+git = "https://git.ffmpeg.org/ffmpeg"
+tag = "n${version}"
+
+[[packages]]
+name = "ffmpeg"
+version = "8.1.2"
+source = "ffmpeg"
+dependencies = ["sdl2-compat", "zlib"]
+build_dependencies = ["tool-stanix-toolchain", "tool-pkgconf"]
+configure = [
+	{ args = ["${source_dir}/configure", "--prefix=${prefix}", "--target-os=none", "--arch=${host}", "--enable-cross-compile", "--cross-prefix=${host}-", "--enable-shared", "--disable-static", "--enable-gpl", "--enable-version3", "--disable-openssl"] },
+]
+build = [
+	{ args = ["make", "-j${parallelism}"] },
+]
+install = [
+	{ args = ["make", "install", "DESTDIR=${destdir}"] },
+]

@@ -1,0 +1,21 @@
+[[sources]]
+name = "nasm"
+version = "2.16.03"
+tar = "https://www.nasm.us/pub/nasm/releasebuilds/${version}/nasm-${version}.tar.xz"
+subdir = "nasm-${version}"
+
+[[packages]]
+name = "nasm"
+version = "2.16.03"
+source = "nasm"
+dependencies = ["stanix-base"]
+build_dependencies = ["tool-stanix-toolchain"]
+configure = [
+	{ args = ["${source_dir}/configure", "--host=${host}", "--prefix=${prefix}", "--disable-gdb"] },
+]
+build = [
+	{ args = ["make", "-j${parallelism}"] },
+]
+install = [
+	{ args = ["make", "install", "DESTDIR=${destdir}"] },
+]

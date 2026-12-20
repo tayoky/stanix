@@ -1,0 +1,16 @@
+[[sources]]
+name = "stanix-base"
+version = "0.2.1-indev"
+dir = "${top}/base/sysroot"
+
+[[packages]]
+name = "stanix-base"
+version = "0.2.1-indev"
+source = "stanix-base"
+dependencies = ["stanix-kernel", "stanix-modules", "stanix-libraries", "stanix-userspace", "tlibc", "tash", "tutils", "tvi", "libtgui", "tgui-apps", "limine-files", "libgcc_s"]
+install = [
+	{ args = ["mkdir", "-p", "${destdir}"] },
+	{ args = ["mkdir", "-p", "${destdir}/dev", "${destdir}/tmp", "${destdir}/mnt", "${destdir}/proc", "${destdir}/sys"] },
+	{ args = ["cp", "-Pf", "-rp", "${source_dir}/bin", "${source_dir}/boot", "${source_dir}/etc", "${source_dir}/home", "${source_dir}/usr", "${destdir}/"] },
+	# TODO : generate os release
+]

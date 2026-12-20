@@ -1,0 +1,21 @@
+[[sources]]
+name = "sdl2-mixer"
+version = "2.8.2"
+git = "https://github.com/libsdl-org/SDL_mixer"
+tag = "release-${version}"
+
+[[packages]]
+name = "sdl2-mixer"
+version = "2.8.2"
+source = "sdl2-mixer"
+dependencies = ["sdl2-compat"]
+build_dependencies = ["tool-stanix-toolchain", "tool-cross-files", "tool-cmake", "tool-pkgconf"]
+configure = [
+	{ args = ["cmake", "-B", "${build_dir}", "-S", "${source_dir}", "--toolchain=${tools_dir}/tool-cross-files/lib/cross-files/${host}.cmake", "-DCMAKE_INSTALL_PREFIX=${prefix}", "-DSDL2MIXER_DEPS_SHARED=OFF", "-DSDL2MIXER_MIDI_FLUIDSYNTH=OFF", "-DSDL2MIXER_WAVPACK=OFF", "-DSDL2MIXER_OPUS=OFF", "-DSDL2MIXER_MOD=OFF"] },
+]
+build = [
+	{ args = ["cmake", "--build", "${build_dir}", "--parallel=${parallelism}"] },
+]
+install = [
+	{ args = ["cmake", "--install", "${build_dir}"], env = ["DESTDIR=${destdir}"] },
+]

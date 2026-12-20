@@ -1,0 +1,41 @@
+[[sources]]
+name = "autoconf-2.69"
+version = "2.69"
+tar = "${gnu_mirror}/gnu/autoconf/autoconf-${version}.tar.gz"
+hash = "954bd69b391edc12d6a4a51a2dd1476543da5c6bbf05a95b59dc0dd6fd4c2969"
+subdir = "autoconf-${version}"
+
+[[tools]]
+name = "tool-autoconf-2.69"
+version = "2.69"
+source = "autoconf-2.69"
+configure = [
+	{ args = ["${source_dir}/configure", "--prefix=${prefix}"] },
+]
+build = [
+	{ args = ["make", "-j${parallelism}"] },
+]
+install = [
+	{ args = ["make", "install", "DESTDIR=${destdir}"] },
+]
+
+[[sources]]
+name = "autoconf-2.72"
+version = "2.72"
+tar = "${gnu_mirror}/gnu/autoconf/autoconf-${version}.tar.gz"
+hash = "afb181a76e1ee72832f6581c0eddf8df032b83e2e0239ef79ebedc4467d92d6e"
+subdir = "autoconf-${version}"
+
+[[tools]]
+name = "tool-autoconf-2.72"
+version = "2.72"
+source = "autoconf-2.72"
+configure = [
+	{ args = ["${source_dir}/configure", "--prefix=${prefix}"] },
+]
+build = [
+	{ args = ["make", "-j${parallelism}"] },
+]
+install = [
+	{ args = ["make", "install", "DESTDIR=${destdir}"] },
+]

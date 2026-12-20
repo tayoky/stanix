@@ -1,0 +1,26 @@
+[[sources]]
+name = "libmpc"
+version = "1.4.1"
+tar = "${gnu_mirror}/gnu/mpc/mpc-${version}.tar.xz"
+hash = "91204cd32f164bd3b7c992d4a6a8ce6519511aadab30f78b6982d0bf8d73e931"
+subdir = "mpc-${version}"
+build_dependencies = ["tool-autoconf-2.69", "tool-automake-1.15", "tool-libtool"]
+prepare = [
+	{ args = ["autoreconf", "-fiv"] },
+]
+
+[[packages]]
+name = "libmpc"
+version = "1.4.1"
+source = "libmpc"
+dependencies = ["libgmp", "libmpfr"]
+build_dependencies = ["tool-stanix-toolchain"]
+configure = [
+	{ args = ["${source_dir}/configure", "--host=${host}", "--prefix=${prefix}", "--target=${host}", "--with-sysroot=${sysroot}"] },
+]
+build = [
+	{ args = ["make", "-j${parallelism}"] },
+]
+install = [
+	{ args = ["make", "install-strip", "DESTDIR=${destdir}"] },
+]

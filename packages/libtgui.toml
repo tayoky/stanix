@@ -1,0 +1,19 @@
+[[sources]]
+name = "libtgui"
+git = "${stanix_mirror}/tgui"
+commit = "296caa9ec016c74d9f9cbd40c826eae308737c4e"
+
+[[packages]]
+name = "libtgui"
+source = "libtgui"
+dependencies = ["tlibc", "stanix-libraries"]
+build_dependencies = ["tool-stanix-toolchain", "tool-pkgconf"]
+configure = [
+	{ args = ["${source_dir}/configure", "--builddir=${build_dir}", "--host=${host}", "--prefix=/usr"] },
+]
+build = [
+	{ args = ["make", "-j${parallelism}"] },
+]
+install = [
+	{ args = ["make", "install", "DESTDIR=${destdir}"] },
+]

@@ -1,0 +1,3 @@
+[[tools]]
+name = "tool-stanix-toolchain"
+dependencies = ["tool-binutils", "tool-gcc", "tool-libgcc", "tool-libstdcxx"]

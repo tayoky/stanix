@@ -1,0 +1,21 @@
+[[sources]]
+name = "tvi"
+version = "0.0.1"
+git = "${stanix_mirror}/tvi"
+commit = "8e8fa25c85ed7b27b55a055a50cd9b4aa43a466a"
+
+[[packages]]
+name = "tvi"
+version = "0.0.1"
+source = "tvi"
+dependencies = ["tlibc"]
+build_dependencies = ["tool-stanix-toolchain"]
+configure = [
+	{ args = ["${source_dir}/configure", "--builddir=${build_dir}", "--host=${host}", "--prefix=/usr"] },
+]
+build = [
+	{ args = ["make", "-j${parallelism}"] },
+]
+install = [
+	{ args = ["make", "install", "DESTDIR=${destdir}"] },
+]

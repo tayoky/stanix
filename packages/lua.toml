@@ -1,0 +1,21 @@
+[[sources]]
+name = "lua"
+version = "5.5.1"
+tar = "https://www.lua.org/ftp/lua-${version}.tar.gz"
+hash = "1c4b4068d67061f2a2231ad2b5422e77acea1487ea9890f6320af614f4373dce"
+subdir = "lua-${version}"
+
+[[packages]]
+name = "lua"
+version = "5.5.1"
+source = "lua"
+dependencies = ["stanix-base"]
+build_dependencies = ["tool-stanix-toolchain"]
+configure = [
+]
+build = [
+	{ args = ["make", "-C", "${source_dir}", "-j", "CC=${host}-gcc", "AR=${host}-ar rcu", "MYCFLAGS=-g"] },
+]
+install = [
+	{ args = ["make", "-C", "${source_dir}", "install", "INSTALL_TOP=${destdir}${prefix}", "CC=${host}-gcc", "AR=${host}-ar rcu", "MYCFLAGS=-g"] },
+]

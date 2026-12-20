@@ -1,0 +1,21 @@
+[[sources]]
+name = "tash"
+version = "0.1.0"
+git = "${stanix_mirror}/tash"
+commit = "dd7f21475bbbb515451e01c3a3b44b7e6ab58dac"
+
+[[packages]]
+name = "tash"
+version = "0.1.0"
+source = "tash"
+dependencies = ["tlibc"]
+build_dependencies = ["tool-stanix-toolchain"]
+configure = [
+	{ args = ["${source_dir}/configure", "--builddir=${build_dir}", "--host=${host}", "--prefix=/usr"] },
+]
+build = [
+	{ args = ["make", "-j${parallelism}"] },
+]
+install = [
+	{ args = ["make", "install", "DESTDIR=${destdir}", "BINDIR=/bin"] },
+]

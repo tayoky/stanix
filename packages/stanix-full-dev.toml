@@ -1,0 +1,3 @@
+[[packages]]
+name = "stanix-full-dev"
+dependencies = ["stanix-dev", "m4", "vim"]

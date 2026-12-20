@@ -1,0 +1,10 @@
+[[tools]]
+name = "tool-cross-files"
+dependencies = ["tool-pkgconf"]
+install = [
+	{ args = ["${top}/scripts/generate-cross-files"], env = [
+		"DESTDIR=${destdir}",
+		"PREFIX=${prefix}",
+		"TARGET=${host}",
+	] },
+]

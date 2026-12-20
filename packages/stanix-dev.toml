@@ -1,0 +1,3 @@
+[[packages]]
+name = "stanix-dev"
+dependencies = ["stanix-base", "make", "tcc", "binutils", "nasm", "pkgconf"]

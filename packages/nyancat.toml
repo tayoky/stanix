@@ -1,0 +1,23 @@
+[[sources]]
+name = "nyancat"
+version = "1.5.2"
+git = "https://github.com/klange/nyancat"
+tag = "${version}"
+
+[[packages]]
+name = "nyancat"
+version = "1.5.2"
+source = "nyancat"
+dependencies = ["stanix-base"]
+build_dependencies = ["tool-stanix-toolchain"]
+configure = [
+]
+build = [
+	{ args = ["make", "-C", "${source_dir}", "CC=${host}-gcc"] },
+]
+install = [
+	{ args = ["mkdir", "-p", "${destdir}${prefix}/bin"] },
+	{ args = ["mkdir", "-p", "${destdir}${prefix}/share/man1"] },
+	{ args = ["cp", "-p", "${source_dir}/src/nyancat", "${destdir}${prefix}/bin/"] },
+	{ args = ["cp", "-p", "${source_dir}/nyancat.1", "${destdir}${prefix}/share/man1/"] },
+]

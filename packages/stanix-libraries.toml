@@ -1,0 +1,17 @@
+[[sources]]
+name = "stanix-libraries"
+version = "0.2.1-indev"
+dir = "${top}/libraries"
+
+[[packages]]
+name = "stanix-libraries"
+version = "0.2.1-indev"
+source = "stanix-libraries"
+dependencies = ["tlibc"]
+build_dependencies = ["tool-stanix-toolchain"]
+build = [
+	{ args = ["make", "-C", "${source_dir}", "BUILDDIR=${build_dir}"] },
+]
+install = [
+	{ args = ["make", "-C", "${source_dir}", "install", "DESTDIR=${destdir}", "BUILDDIR=${build_dir}"] },
+]

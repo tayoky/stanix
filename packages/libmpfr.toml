@@ -1,0 +1,26 @@
+[[sources]]
+name = "libmpfr"
+version = "4.2.2"
+tar = "${gnu_mirror}/gnu/mpfr/mpfr-${version}.tar.xz"
+hash = "b67ba0383ef7e8a8563734e2e889ef5ec3c3b898a01d00fa0a6869ad81c6ce01"
+subdir = "mpfr-${version}"
+build_dependencies = ["tool-autoconf-2.69", "tool-automake-1.15", "tool-libtool"]
+prepare = [
+	{ args = ["autoreconf", "-fiv"] },
+]
+
+[[packages]]
+name = "libmpfr"
+version = "4.2.2"
+source = "libmpfr"
+dependencies = ["libgmp"]
+build_dependencies = ["tool-stanix-toolchain"]
+configure = [
+	{ args = ["${source_dir}/configure", "--host=${host}", "--prefix=${prefix}", "--target=${host}"] },
+]
+build = [
+	{ args = ["make", "-j${parallelism}"] },
+]
+install = [
+	{ args = ["make", "install-strip", "DESTDIR=${destdir}"] },
+]

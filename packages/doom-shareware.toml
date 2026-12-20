@@ -1,0 +1,15 @@
+[[packages]]
+name = "doom-shareware"
+version = "1.8"
+dependencies = ["doomgeneric"]
+configure = [
+	{ args = ["curl", "-L", "--fail-with-body", "-o", "doom-1.8.wad.gz", "https://www.gamers.org/pub/idgames/idstuff/doom/doom-1.8.wad.gz"] },
+]
+build = [
+	{ args = ["gunzip", "-kf", "doom-1.8.wad.gz"] },
+	{ args = ["chmod", "0644", "doom-1.8.wad"] },
+]
+install = [
+	{ args = ["mkdir", "-p", "${destdir}${prefix}/games/doom"] },
+	{ args = ["cp", "-p", "doom-1.8.wad", "${destdir}${prefix}/games/doom/doom1.wad"] },
+]

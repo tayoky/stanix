@@ -1,0 +1,25 @@
+[[tools]]
+name = "tool-libstdcxx"
+version = "12.2.0"
+source = "gcc"
+dependencies = ["tlibc"]
+build_dependencies = ["tool-gcc"]
+build = [
+	{ args = ["make", "-C", "${build_dir}/../tool-gcc", "all-target-libstdc++-v3", "-j${parallelism}"] },
+]
+install = [
+	{ args = ["make", "-C", "${build_dir}/../tool-gcc", "install-strip-target-libstdc++-v3", "DESTDIR=${destdir}"] },
+]
+
+[[packages]]
+name = "libstdcxx"
+version = "12.2.0"
+source = "gcc"
+dependencies = ["tlibc"]
+build_dependencies = ["tool-libstdcxx"]
+install = [
+	{ args = ["mkdir", "-p", "${destdir}${prefix}/lib"] },
+	{ args = ["cp", "/tool-gcc/${host}/lib/", "${destdir}${prefix}/lib"] },
+	{ args = ["ln", "-sf", "", "${destdir}${prefix}/lib/"] },
+	{ args = ["ln", "-sf", "", "${destdir}${prefix}/lib/libstdc++.so"] },
+]

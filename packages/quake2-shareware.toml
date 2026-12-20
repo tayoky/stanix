@@ -1,0 +1,18 @@
+[[packages]]
+name = "quake2-shareware"
+version = "3.14"
+dependencies = ["quake2generic"]
+configure = [
+	{ args = ["curl", "-L", "--fail-with-body", "-o", "q2-314-demo-x86.exe", "https://www.gamers.org/pub/idgames/idstuff/quake2/q2-314-demo-x86.exe"] },
+]
+build = [
+	{ args = ["unzip", "-q", "q2-314-demo-x86.exe", "-d", "quake_dir"] },
+	{ args = ["find", "quake_dir/Install", "-type", "f", "-exec", "chmod", "0644", "{}", "+"] },
+	{ args = ["find", "quake_dir/Install", "-type", "d", "-exec", "chmod", "0755", "{}", "+"] },
+]
+install = [
+	{ args = ["mkdir", "-p", "${destdir}${prefix}/games/quake2"] },
+	{ args = ["mkdir", "-p", "${destdir}${prefix}/doc/quake2"] },
+	{ args = ["cp", "-p", "-r", "quake_dir/Install/Data/baseq2", "${destdir}${prefix}/games/quake2/"] },
+	{ args = ["cp", "-p", "-r", "quake_dir/Install/Data/DOCS/*", "${destdir}${prefix}/doc/quake2/"] },
+]

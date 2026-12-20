@@ -1,0 +1,20 @@
+[[sources]]
+name = "tcc"
+git = "https://github.com/TinyCC/tinycc"
+commit = "fada98b1ce9ee0c36771183177218828ccb9b9de"
+
+[[packages]]
+name = "tcc"
+source = "tcc"
+dependencies = ["stanix-base"]
+build_dependencies = ["tool-stanix-toolchain"]
+configure = [
+	{ args = ["${source_dir}/configure", "--prefix=${prefix}", "--sysroot=${sysroot}", "--cpu=${host}", "--targetos=${host}", "--enable-cross", "--cross-prefix=${host}-", "--triplet=${host}", "--sysincludepaths=/usr/include:/usr/local/include:${prefix}/lib/tcc/include", "--libpaths=/lib:/usr/lib:/usr/local/lib:${prefix}/lib/tcc", "--crtprefix=/usr/lib", "--elfinterp=/usr/lib/ld-tlibc.so", "--cc=gcc", "--ar=${host}-ar"] },
+]
+build = [
+	{ args = ["make", "cross-${host}", "XTCC=${host}-gcc", "XAR=${host}-ar"] },
+]
+install = [
+	{ args = ["make", "install", "DESTDIR=${destdir}", "XTCC=${host}-gcc", "XAR=${host}-ar"] },
+	{ args = ["ln", "-sf", "${host}-tcc", "${destdir}${prefix}/bin/tcc"] },
+]
