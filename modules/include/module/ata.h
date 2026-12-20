@@ -90,7 +90,7 @@ typedef struct ata_common_ident {
 
 struct ata_driver;
 
-typedef struct {
+typedef struct ata_device {
 	devnode_t devnode;
 	list_t pending_commands;
 	devnode_t *channel;
