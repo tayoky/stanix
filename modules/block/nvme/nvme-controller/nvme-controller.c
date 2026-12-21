@@ -5,12 +5,37 @@
 #include <kernel/slab.h>
 #include <kernel/pmm.h>
 #include <kernel/mmu.h>
+#include <kernel/port.h>
 #include <module/nvme.h>
 #include <module/pci.h>
 #include <limits.h>
 #include <errno.h>
 
 static slab_cache_t nvme_controller_queues_slab;
+
+// taken from Ethereal
+typedef struct nvme_cc {
+    uint32_t en:1;                  // Enable
+    uint32_t reserved:3;            // Reserved
+    uint32_t css:3;                 // I/O command set selected
+    uint32_t mps:4;                 // Memory page size
+    uint32_t ams:3;                 // Arbitration mechanism selected
+    uint32_t shn:2;                 // Shutdown notification
+    uint32_t iosqes:4;              // I/O submission queue entry
+    uint32_t iocqes:4;              // I/O comlpetion queue entry size
+    uint32_t crime:1;               // Controller ready independent of media enable
+    uint32_t reserved2:7;           // Reserved
+} __attribute__((packed)) nvme_cc_t;
+
+typedef struct nvme_csts {
+    uint32_t rdy:1;                 // Ready
+    uint32_t cfs:1;                 // Controller fatal status
+    uint32_t shst:2;                // Shutdown status
+    uint32_t nssro:1;               // NVM shutdown reset occurred
+    uint32_t pp:1;                  // Processing paused
+    uint32_t st:1;                  // Shutdown type        
+    uint32_t reserved:25;           // Reserved
+} nvme_csts_t;
 
 typedef struct nvme_controller_queue {
 	nvme_queue_t queue;
@@ -25,9 +50,9 @@ typedef struct nvme_regs {
 	nvme_version_t version;
 	uint32_t interrupt_mask_set;
 	uint32_t interrupt_mask_clear;
-	uint32_t controller_configuration;
+	nvme_cc_t controller_configuration;
 	uint32_t reserved;
-	uint32_t controller_status;
+	nvme_csts_t controller_status;
 	uint32_t admin_queue_attr;
 	uint64_t admin_submission_queue;
 	uint64_t admin_completion_queue;
@@ -36,6 +61,7 @@ typedef struct nvme_regs {
 typedef struct nvme_controller {
 	resource_t *mmio;
 	resource_t *irq;
+	nvme_device_t *device;
 	volatile nvme_regs_t *regs;
 	void *irq_handler;
 	size_t dstrd;
@@ -48,11 +74,11 @@ static void nvme_controller_irq(registers_t *registers, void *data) {
 }
 
 static volatile uint32_t *nvme_controller_submission_doorbell(nvme_controller_t *controller, size_t index) {
-	return (volatile uint32_t *)((char*)controller->regs + 2 * index * controller->dstrd);
+	return (volatile uint32_t *)((char*)controller->regs + 0x1000 + 2 * index * controller->dstrd);
 }
 
 static volatile uint32_t *nvme_controller_completion_doorbell(nvme_controller_t *controller, size_t index) {
-	return (volatile uint32_t *)((char*)controller->regs + (2 * index + 1) * controller->dstrd);
+	return (volatile uint32_t *)((char*)controller->regs + 0x1000 + (2 * index + 1) * controller->dstrd);
 }
 
 static uintptr_t nvme_controller_queue_buffer_order(nvme_controller_queue_t *queue, size_t entry_size) {
@@ -122,6 +148,27 @@ static void nvme_controller_free_queue(devnode_t *devnode, nvme_queue_t *nvme_qu
 	slab_free(queue);
 }
 
+static int nvme_controller_init(devnode_t *devnode, nvme_device_t *device) {
+	(void)device;
+	nvme_controller_t *controller = devnode->private;
+	controller->regs->controller_configuration.en = 1;
+	// avoid inifite waiting on broken controllers
+	for (size_t i = 0; i < 100000 && !(controller->regs->controller_status.rdy); i++) {
+		io_wait();
+	}
+	if (!(controller->regs->controller_status.rdy)) {
+		controller->regs->controller_configuration.en = 0;
+		return -ETIMEDOUT;
+	}
+	return 0;
+}
+
+static void nvme_controller_shutdown(devnode_t *devnode, nvme_device_t *device) {
+	(void)device;
+	nvme_controller_t *controller = devnode->private;
+	controller->regs->controller_configuration.en = 0;
+}
+
 static int nvme_controller_check(devnode_t *devnode) {
 	pci_dev_t *pci_dev = container_of(devnode, pci_dev_t, devnode);
 	if (pci_dev->class == 1 && pci_dev->subclass == 8) {
@@ -160,8 +207,13 @@ static int nvme_controller_probe(devnode_t *devnode) {
 
 	controller->dstrd = 1U << (2 + capabilities.dstrd);
 
-	if (!nvme_create_device(devnode, &version, &capabilities)) {
-		ret = -ENOMEM;
+	// reset the controller to sane values
+	controller->regs->controller_configuration.en = 0;
+	controller->regs->controller_configuration.mps = 0;
+
+	controller->device = nvme_create_device(devnode, &version, &capabilities);
+	if (IS_ERR(controller->device)) {
+		ret = PTR2ERR(controller->device);
 		resource_unregister_handler(controller->irq, controller->irq_handler);
 free_irq_resource:
 		device_release_resource(devnode, controller->irq);
@@ -174,6 +226,7 @@ free_mmio_resource:
 
 static void nvme_controller_detach(devnode_t *devnode) {
 	nvme_controller_t *controller = devnode->private;
+	nvme_device_destroy(controller->device);
 	resource_unregister_handler(controller->irq, controller->irq_handler);
 	device_release_resource(devnode, controller->irq);
 	device_release_resource(devnode, controller->mmio);
@@ -189,11 +242,13 @@ static nvme_driver_t nvme_controller_driver = {
 		.detach = nvme_controller_detach,
 		.private_size = sizeof(nvme_controller_t),
 	},
-	.create_queue = nvme_controller_create_queue,
-	.free_queue   = nvme_controller_free_queue,
+	.create_queue        = nvme_controller_create_queue,
+	.free_queue          = nvme_controller_free_queue,
+	.init_controller     = nvme_controller_init,
+	.shutdown_controller = nvme_controller_shutdown,
 };
 
-int nvme_controller_init(int argc, char **argv) {
+int nvme_controller_init_module(int argc, char **argv) {
 	(void)argc;
 	(void)argv;
 	slab_init(&nvme_controller_queues_slab, sizeof(nvme_controller_queue_t), "nvme-controller-queues");
@@ -214,7 +269,7 @@ int nvme_controller_fini(void) {
 
 kmodule_t module_meta = {
 	.magic = MODULE_MAGIC,
-	.init = nvme_controller_init,
+	.init = nvme_controller_init_module,
 	.fini = nvme_controller_fini,
 	.author = "tayoky",
 	.name = "nvme-controller",

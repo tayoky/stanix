@@ -20,7 +20,7 @@ typedef struct nvme_version {
     uint16_t major;
 } __attribute__((packed)) nvme_version_t;
 
-// grabed from Ethereal
+// taken from Ethereal
 typedef struct nvme_cap {
     uint64_t mqes:16;               // Maximum queue entries supported
     uint64_t cqr:1;                 // Contiguous queues required
@@ -69,23 +69,24 @@ typedef struct nvme_completion_entry {
 #define NVME_COMPLETION_PHASE  0x01
 #define NVME_COMPLETION_STATUS 0xfe
 
-typedef struct nvme_device {
+typedef struct nvme_device nvme_device_t;
+typedef struct nvme_queue nvme_queue_t;
+
+struct nvme_device {
 	devnode_t devnode;
 	list_t queues;
 	nvme_version_t version;
 	nvme_cap_t capabilities;
 	devnode_t *controller;
-} nvme_device_t;
+	nvme_queue_t *admin_queue;
+};
 
-typedef struct nvme_queue {
-	list_node_t *node;
+struct nvme_queue {
+	list_node_t node;
 	nvme_device_t *device;
-	size_t active_commands_count;
-	list_t active_commands;
-	list_t pending_commands;
 	size_t size;
 	size_t index;
-} nvme_queue_t;
+};
 
 #define NVME_QUEUE_ADMIN 0
 
@@ -101,6 +102,8 @@ typedef struct nvme_command {
 typedef struct nvme_driver {
 	driver_t driver;
 	int (*submit_nvme_command)(devnode_t *controller, nvme_queue_t *queue, nvme_command_t *command);
+	int (*init_controller)(devnode_t *controller, nvme_device_t *device);
+	void (*shutdown_controller)(devnode_t *controller, nvme_device_t *device);
 	nvme_queue_t *(*create_queue)(devnode_t *controller, nvme_device_t *device, size_t index, size_t size);
 	void (*free_queue)(devnode_t *controller, nvme_queue_t *queue);
 } nvme_driver_t;
@@ -109,11 +112,8 @@ typedef struct nvme_device_driver {
 	driver_t driver;
 } nvme_device_driver_t;
 
-nvme_queue_t *nvme_device_create_queue(nvme_device_t *device, size_t index, size_t size);
-void nvme_queue_free(nvme_queue_t *queue);
-nvme_command_t *nvme_queue_create_command(nvme_queue_t *queue, nvme_submission_entry_t *submission);
-nvme_command_t *nvme_queue_get_command(nvme_queue_t *queue, nvme_command_id_t command_id);
 void nvme_queue_init(nvme_queue_t *queue, nvme_device_t *device, size_t index, size_t size);
 nvme_device_t *nvme_create_device(devnode_t *controller, nvme_version_t *version, nvme_cap_t *capabilities);
+void nvme_device_destroy(nvme_device_t *device);
 
 #endif
