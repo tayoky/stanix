@@ -3,6 +3,9 @@ name = "vim"
 version = "9.2.1302"
 git = "https://github.com/vim/vim"
 tag = "v${version}"
+patches = [
+	"${top}/patches/vim/1-disable-FEAT_RELTIME.patch",
+]
 
 [[packages]]
 name = "vim"

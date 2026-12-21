@@ -1,10 +1,15 @@
 [[sources]]
 name = "m4"
 version = "1.4.21"
-tar = "${gnu_mirror}/gnu/m4/m4-${version}.tar.gz"
+tar = "${gnu_mirror}/m4/m4-${version}.tar.gz"
 hash = "38ae59f7a30bf9c108193cc5c25fbb06014f21e230c7ede2eff614f7b7c37ed8"
 subdir = "m4-${version}"
 build_dependencies = ["tool-autoconf-2.69", "tool-automake-1.18"]
+patches = [
+	"${top}/patches/m4/1-patch-config.sub.patch",
+	"${top}/patches/m4/2-patch-gnulib.patch",
+	"${top}/patches/m4/3-disable-gnulib-tests.patch",
+]
 prepare = [
 	{ args = ["automake"] },
 ]

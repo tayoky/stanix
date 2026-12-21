@@ -1,9 +1,14 @@
 [[sources]]
 name = "make"
 version = "4.4.1"
-tar = "${gnu_mirror}/gnu/make/make-${version}.tar.gz"
+tar = "${gnu_mirror}/make/make-${version}.tar.gz"
 hash = "dd16fb1d67bfab79a72f5e8390735c49e3e8e70b4945a15ab1f81ddb78658fb3"
 subdir = "make-${version}"
+patches = [
+	"${top}/patches/make/1-patch-config.sub.patch",
+	"${top}/patches/make/2-fix-getcwd-bug.patch",
+	"${top}/patches/make/3-fix-wait.patch",
+]
 
 [[packages]]
 name = "make"

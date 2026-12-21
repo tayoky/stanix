@@ -1,9 +1,13 @@
 [[sources]]
 name = "ncurses"
 version = "6.5"
-tar = "${gnu_mirror}/gnu/ncurses/ncurses-${version}.tar.gz"
+tar = "${gnu_mirror}/ncurses/ncurses-${version}.tar.gz"
 hash = "136d91bc269a9a5785e5f9e980bc76ab57428f604ce3e5a5a90cebc767971cc6"
 subdir = "ncurses-${version}"
+patches = [
+	"${top}/patches/ncurses/1-patch-config.sub.patch",
+	"${top}/patches/ncurses/2-add-shared-library-support.patch",
+]
 
 [[packages]]
 name = "ncurses"

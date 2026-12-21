@@ -3,6 +3,9 @@ name = "ffmpeg"
 version = "8.1.2"
 git = "https://git.ffmpeg.org/ffmpeg"
 tag = "n${version}"
+patches = [
+	"${top}/patches/ffmpeg/1-add-tlibc-support.patch",
+]
 
 [[packages]]
 name = "ffmpeg"

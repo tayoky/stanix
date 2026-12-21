@@ -4,6 +4,10 @@ version = "2.16.03"
 tar = "https://www.nasm.us/pub/nasm/releasebuilds/${version}/nasm-${version}.tar.xz"
 hash = "1412a1c760bbd05db026b6c0d1657affd6631cd0a63cddb6f73cc6d4aa616148"
 subdir = "nasm-${version}"
+patches = [
+	# FIXME : should we autoreconf instead
+	"${top}/patches/nasm/1-patch-config.sub.patch",
+]
 
 [[packages]]
 name = "nasm"

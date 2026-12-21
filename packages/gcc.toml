@@ -1,10 +1,14 @@
 [[sources]]
 name = "gcc"
 version = "12.2.0"
-tar = "${gnu_mirror}/gnu/gcc/gcc-${version}/gcc-${version}.tar.gz"
+tar = "${gnu_mirror}/gcc/gcc-${version}/gcc-${version}.tar.gz"
 hash = "ac6b317eb4d25444d87cf29c0d141dedc1323a1833ec9995211b13e1a851261c"
 subdir = "gcc-${version}"
 build_dependencies = ["tool-autoconf-2.69", "tool-automake-1.15"]
+patches = [
+	"${top}/patches/gcc/1-add-stanix-support.patch",
+	"${top}/patches/gcc/2-patch-libtool.patch",
+]
 prepare = [
 	{ cwd = "${source_dir}/libstdc++-v3", args = ["autoconf"] },
 	{ cwd = "${source_dir}/libquadmath",  args = ["autoconf"] },

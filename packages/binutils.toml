@@ -1,10 +1,13 @@
 [[sources]]
 name = "binutils"
 version = "2.44"
-tar = "${gnu_mirror}/gnu/binutils/binutils-${version}.tar.gz"
+tar = "${gnu_mirror}/binutils/binutils-${version}.tar.gz"
 hash = "0cdd76777a0dfd3dd3a63f215f030208ddb91c2361d2bcc02acec0f1c16b6a2e"
 subdir = "binutils-${version}"
 build_dependencies = ["tool-autoconf-2.69", "tool-automake-1.15"]
+patches = [
+	"${top}/patches/binutils/1-add-stanix-support.patch",
+]
 prepare = [
 	{ cwd = "${source_dir}/ld", args = ["automake"] },
 ]

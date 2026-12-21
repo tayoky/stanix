@@ -3,6 +3,14 @@ name = "mesa"
 version = "25.0.7"
 tar = "https://mesa3d.org/archive/mesa-${version}.tar.xz"
 subdir = "mesa-${version}"
+patches = [
+	"${top}/patches/mesa/1-patch-detect_os.h.patch",
+	"${top}/patches/mesa/2-fix-os_misc.c.patch",
+	"${top}/patches/mesa/3-fix-pthread_setname_np-support.patch",
+	# we might be able to remove this patch
+	"${top}/patches/mesa/4-disable-posix_memalign.patch",
+	"${top}/patches/mesa/5-fix-pthread_getcpuclockid.patch",
+]
 
 [[packages]]
 name = "mesa"

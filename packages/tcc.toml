@@ -2,6 +2,11 @@
 name = "tcc"
 git = "https://github.com/TinyCC/tinycc"
 commit = "fada98b1ce9ee0c36771183177218828ccb9b9de"
+patches = [
+	"${top}/patches/tcc/1-add-stanix-support.patch",
+	"${top}/patches/tcc/2-fix-build-system.patch",
+	"${top}/patches/tcc/3-use-crt0.patch",
+]
 
 [[packages]]
 name = "tcc"

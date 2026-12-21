@@ -1,7 +1,7 @@
 [[sources]]
 name = "libmpfr"
 version = "4.2.2"
-tar = "${gnu_mirror}/gnu/mpfr/mpfr-${version}.tar.xz"
+tar = "${gnu_mirror}/mpfr/mpfr-${version}.tar.xz"
 hash = "b67ba0383ef7e8a8563734e2e889ef5ec3c3b898a01d00fa0a6869ad81c6ce01"
 subdir = "mpfr-${version}"
 build_dependencies = ["tool-autoconf-2.69", "tool-automake-1.15", "tool-libtool"]

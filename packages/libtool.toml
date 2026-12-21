@@ -1,10 +1,14 @@
 [[sources]]
 name = "libtool"
 version = "2.5.4"
-tar = "${gnu_mirror}/gnu/libtool/libtool-${version}.tar.gz"
+tar = "${gnu_mirror}/libtool/libtool-${version}.tar.gz"
 hash = "da8ebb2ce4dcf46b90098daf962cffa68f4b4f62ea60f798d0ef12929ede6adf"
 subdir = "libtool-${version}"
 build_dependencies = ["tool-autoconf-2.69", "tool-automake-1.15"]
+patches = [
+	"${top}/patches/libtool/1-patch-config.sub.patch",
+	"${top}/patches/libtool/2-add-stanix-support.patch",
+]
 prepare = [
 	{ args = ["autoreconf"] },
 ]

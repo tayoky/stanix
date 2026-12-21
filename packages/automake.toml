@@ -1,7 +1,7 @@
 [[sources]]
 name = "automake-1.15"
 version = "1.15.1"
-tar = "${gnu_mirror}/gnu/automake/automake-${version}.tar.gz"
+tar = "${gnu_mirror}/automake/automake-${version}.tar.gz"
 hash = "988e32527abe052307d21c8ca000aa238b914df363a617e38f4fb89f5abf6260"
 subdir = "automake-${version}"
 prepare = [
@@ -26,7 +26,7 @@ install = [
 [[sources]]
 name = "automake-1.18"
 version = "1.18.1"
-tar = "${gnu_mirror}/gnu/automake/automake-${version}.tar.gz"
+tar = "${gnu_mirror}/automake/automake-${version}.tar.gz"
 hash = "63e585246d0fc8772dffdee0724f2f988146d1a3f1c756a3dc5cfbefa3c01915"
 subdir = "automake-${version}"
 prepare = [

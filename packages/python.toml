@@ -4,6 +4,12 @@ version = "3.14.7"
 tar = "https://www.python.org/ftp/python/${version}/Python-${version}.tar.xz"
 hash = "3b48dac8fb59f62eaa67ac83c1eb12bda1b7a08406dd286e252c11a66be27f81"
 subdir = "Python-${version}"
+patches = [
+	# FIXME : should we autoreconf
+	"${top}/patches/python/1-patch-config.sub.patch",
+	"${top}/patches/python/2-add-stanix-support.patch",
+	"${top}/patches/python/3-fix-mi_prim.patch",
+]
 
 [[tools]]
 name = "tool-python"

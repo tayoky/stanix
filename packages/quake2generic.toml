@@ -2,6 +2,9 @@
 name = "quake2generic"
 git = "https://github.com/ozkl/quake2generic"
 commit = "74d48cdb25a393032c6706344d406dc4f6f16ff3"
+patches = [
+	"${top}/patches/quake2generic/2-add-stanix-support.patch",
+]
 
 [[packages]]
 name = "quake2generic"

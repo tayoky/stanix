@@ -1,7 +1,7 @@
 [[sources]]
 name = "libgmp"
 version = "6.3.0"
-tar = "${gnu_mirror}/gnu/gmp/gmp-${version}.tar.xz"
+tar = "${gnu_mirror}/gmp/gmp-${version}.tar.xz"
 hash = "a3c2b80201b89e68616f4ad30bc66aee4927c3ce50e33929ca819d5c43538898"
 subdir = "gmp-${version}"
 build_dependencies = ["tool-autoconf-2.69", "tool-automake-1.15", "tool-libtool"]

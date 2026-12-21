@@ -1,9 +1,13 @@
 [[sources]]
 name = "mtools"
 version = "4.0.49"
-tar = "${gnu_mirror}/gnu/mtools/mtools-${version}.tar.gz"
+tar = "${gnu_mirror}/mtools/mtools-${version}.tar.gz"
 hash = "10cd1111da87bf2400a380c1639a6cba8bfb937a24f9c51f5f88d393ae5f6f76"
 subdir = "mtools-${version}"
+patches = [
+	# FIXME : should we autoreconf instead??
+	"${top}/patches/mtools/1-patch-config.sub.patch",
+]
 
 [[packages]]
 name = "mtools"

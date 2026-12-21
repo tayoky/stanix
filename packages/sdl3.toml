@@ -3,6 +3,13 @@ name = "sdl3"
 version = "3.4.10"
 git = "https://github.com/libsdl-org/SDL"
 tag = "release-${version}"
+patches = [
+	"${top}/patches/sdl3/1-add-stanix-to-cmake.patch",
+	"${top}/patches/sdl3/2-add-stanix-to-platform.patch",
+	"${top}/patches/sdl3/3-stub-OpenURL.patch",
+	"${top}/patches/sdl3/4-remove-GTK_Quit.patch",
+	"${top}/patches/sdl3/5-add-video-driver.patch",
+]
 
 [[packages]]
 name = "sdl3"
