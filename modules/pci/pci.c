@@ -324,7 +324,7 @@ static void parse_msi(pci_dev_t *pci_dev) {
 		.end   = IRQ_MSI_END,
 		.size  = interrupts_count,
 		.align = interrupts_count,
-		.flags = RESOURCE_IOPORT,
+		.flags = RESOURCE_IRQ,
 	};
 	bus_add_resource_desc(&pci_dev->devnode, &request, PCI_RID_MSI);
 }
@@ -388,6 +388,9 @@ static void create_pci_dev(uint8_t bus, uint8_t device, uint8_t function, void *
 	for (int i = 0; i < 6;) {
 		i += parse_bar(pci_dev, i);
 	}
+
+	// parse capabilitied before irq line
+	// so that we take MSI over the irq line
 	uint8_t status = pci_config_read8(pci_dev->bus, pci_dev->device, pci_dev->function, PCI_CONFIG_STATUS);
 	if (status & PCI_STATUS_CAPABILITY_LIST) {
 		parse_capabilities(pci_dev);

@@ -5,18 +5,11 @@
 
 static slab_cache_t nvme_commands_slab;
 
-nvme_queue_t *nvme_device_create_admin_queue(nvme_device_t *device, size_t size) {
+nvme_queue_t *nvme_device_create_queue(nvme_device_t *device, size_t index, size_t size) {
 	kassert(device->controller);
 	nvme_driver_t *nvme_driver = container_of(device->controller->driver, nvme_driver_t, driver);
-	if (!nvme_driver->create_admin_queue) return ERR2PTR(-ENOTSUP);
-	return nvme_driver->create_admin_queue(device->controller, device, size);
-}
-
-nvme_queue_t *nvme_device_create_io_queue(nvme_device_t *device, size_t size) {
-	kassert(device->controller);
-	nvme_driver_t *nvme_driver = container_of(device->controller->driver, nvme_driver_t, driver);
-	if (!nvme_driver->create_io_queue) return ERR2PTR(-ENOTSUP);
-	return nvme_driver->create_io_queue(device->controller, device, size);
+	if (!nvme_driver->create_queue) return ERR2PTR(-ENOTSUP);
+	return nvme_driver->create_queue(device->controller, device, index, size);
 }
 
 void nvme_queue_free(nvme_queue_t *queue) {
@@ -90,18 +83,19 @@ nvme_command_t *nvme_queue_get_command(nvme_queue_t *queue, nvme_command_id_t co
 	return NULL;
 }
 
-void nvme_queue_init(nvme_queue_t *queue, nvme_device_t *device, size_t size) {
+void nvme_queue_init(nvme_queue_t *queue, nvme_device_t *device, size_t index, size_t size) {
 	list_init(&queue->active_commands);
 	list_init(&queue->pending_commands);
 	queue->active_commands_count = 0;
 	queue->device = device;
+	queue->index  = index;
 	queue->size   = size;
 }
 
 nvme_device_t *nvme_create_device(devnode_t *controller, nvme_version_t *version, nvme_cap_t *capabilities) {
-	nvme_device_t *device = kmalloc(sizeof(nvme_device_t));
+	kinfof("NVMe device version %hhu.%hhu\n", version->major, version->minor);
+	nvme_device_t *device = kzalloc(sizeof(nvme_device_t));
 	if (!device) return NULL;
-	memset(device, 0, sizeof(nvme_device_t));
 	device->controller   = controller;
 	device->version      = *version;
 	device->capabilities = *capabilities;
@@ -113,8 +107,7 @@ int libnvme_init(int argc, char **argv) {
 	(void)argc;
 	(void)argv;
 	slab_init(&nvme_commands_slab, sizeof(nvme_command_t), "nvme-commands");
-	EXPORT(nvme_device_create_admin_queue);
-	EXPORT(nvme_device_create_io_queue);
+	EXPORT(nvme_device_create_queue);
 	EXPORT(nvme_queue_free);
 	EXPORT(nvme_queue_create_command);
 	EXPORT(nvme_queue_get_command);
@@ -125,8 +118,7 @@ int libnvme_init(int argc, char **argv) {
 
 int libnvme_fini(void) {
 	slab_destroy(&nvme_commands_slab);
-	UNEXPORT(nvme_device_create_admin_queue);
-	UNEXPORT(nvme_device_create_io_queue);
+	UNEXPORT(nvme_device_create_queue);
 	UNEXPORT(nvme_queue_free);
 	UNEXPORT(nvme_queue_create_command);
 	UNEXPORT(nvme_queue_get_command);
