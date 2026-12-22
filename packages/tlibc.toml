@@ -5,6 +5,20 @@ git = "${tayoky_mirror}/tlibc"
 commit = "72af559aff88a4245894628283848bb016165e50"
 
 [[packages]]
+name = "tlibc-headers"
+version = "0.0.1"
+source = "tlibc"
+configure = [
+	{ args = ["${source_dir}/configure", "--builddir=${build_dir}", "--host=${host}", "--prefix=/usr", "--cc=true", "--as=true", "--ar=true"] },
+]
+build = [
+	{ args = ["make", "all-include", "-j${parallelism}"] },
+]
+install = [
+	{ args = ["make", "install-include", "DESTDIR=${destdir}"] },
+]
+
+[[packages]]
 name = "tlibc"
 version = "0.0.1"
 source = "tlibc"

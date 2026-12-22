@@ -17,7 +17,16 @@ name = "tool-binutils"
 version = "2.44"
 source = "binutils"
 configure = [
-	{ args = ["${source_dir}/configure", "--target=${host}", "--prefix=${prefix}", "--with-sysroot=${sysroot}", "--disable-nls", "--disable-werror", "--enable-shared"] },
+	{ args = [
+		"${source_dir}/configure",
+		"--target=${host}",
+		"--prefix=${prefix}",
+		"--with-sysroot=${sysroot}",
+		"--disable-nls",
+		"--disable-werror",
+		"--disable-gprofng",
+		"--enable-shared",
+	] },
 ]
 build = [
 	{ args = ["make", "-j${parallelism}"] },

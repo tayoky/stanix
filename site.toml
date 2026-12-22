@@ -67,7 +67,6 @@ imports = [
 	"packages/tash.toml",
 	"packages/tcc.toml",
 	"packages/tgui-apps.toml",
-	"packages/tlibc-headers.toml",
 	"packages/tlibc.toml",
 	"packages/tutils.toml",
 	"packages/tvi.toml",
