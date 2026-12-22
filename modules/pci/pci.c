@@ -304,7 +304,7 @@ static int write_bar(pci_dev_t *pci_dev, int bar, resource_t *resource) {
 }
 
 static void write_irq_line(pci_dev_t *pci_dev, resource_t *resource) {
-	irq_t *irq = (irq_t *)resource->start;
+	irq_t *irq = resource_get_irq(resource, 0);
 	pci_config_write8(pci_dev->bus, pci_dev->device, pci_dev->function, PCI_CONFIG_INT_LINE, irq->irqnum);
 }
 

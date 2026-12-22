@@ -1,6 +1,7 @@
 #include <kernel/module.h>
 #include <kernel/print.h>
 #include <kernel/resource.h>
+#include <kernel/spinlock.h>
 #include <kernel/workqueue.h>
 #include <kernel/bus.h>
 #include <kernel/slab.h>
@@ -62,6 +63,8 @@ typedef struct nvme_qpair {
 	nvme_command_t **commands;
 	nvme_controller_t *controller;
 	void *irq_handler;
+	int phase;
+	spinlock_t lock;
 } nvme_qpair_t;
 
 typedef struct nvme_regs {
@@ -89,15 +92,44 @@ typedef struct nvme_controller {
 	nvme_qpair_t *admin_qpair;
 } nvme_controller_t;
 
+static volatile uint32_t *nvme_qpair_submission_doorbell(nvme_qpair_t *qpair) {
+	return (volatile uint32_t *)((char*)qpair->controller->regs + 0x1000 + 2 * qpair->index * qpair->controller->dstrd);
+}
+
+static volatile uint32_t *nvme_qpair_completion_doorbell(nvme_qpair_t *qpair) {
+	return (volatile uint32_t *)((char*)qpair->controller->regs + 0x1000 + (2 * qpair->index + 1) * qpair->controller->dstrd);
+}
+
+static void nvme_qpair_scan(nvme_qpair_t *qpair) {
+	spinlock_acquire(&qpair->lock);
+	bool need_doorbell_update = false;
+	while ((qpair->completions[qpair->completion.index].status & NVME_COMPLETION_PHASE) == qpair->phase) {
+		nvme_command_t *command = qpair->commands[qpair->completion.index];
+		command->completion = qpair->completions[qpair->completion.index];
+		ioreq_finish(&command->ioreq, (command->completion.status & NVME_COMPLETION_STATUS) == 0 ? 0 : -EIO);
+
+		qpair->completion.index = (qpair->completion.index + 1) % qpair->size;
+		if (qpair->completion.index == 0) {
+			// we did a full loop, so we need to change the phase
+			qpair->phase ^= NVME_COMPLETION_PHASE;
+		}
+		need_doorbell_update = true;
+	}
+	if (need_doorbell_update) {
+		*nvme_qpair_completion_doorbell(qpair) = qpair->completion.index;
+	}
+	spinlock_release(&qpair->lock);
+}
+
 static void nvme_controller_irq_line_work(work_t *work) {
 	nvme_controller_t *controller = container_of(work, nvme_controller_t, work);
-	(void)controller;
+	// TODO : scan I/O queues
+	nvme_qpair_scan(controller->admin_qpair);
 }
 
 static void nvme_controller_msi_work(work_t *work) {
 	nvme_qpair_t *qpair = container_of(work, nvme_qpair_t, work);
-	nvme_controller_t *controller = qpair->controller;
-	(void)controller;
+	nvme_qpair_scan(qpair);
 }
 
 static void nvme_controller_irq_line_irq(registers_t *registers, void *data) {
@@ -110,14 +142,6 @@ static void nvme_controller_msi_irq(registers_t *registers, void *data) {
 	(void)registers;
 	nvme_qpair_t *qpair = data;
 	work_queue(&qpair->work);
-}
-
-static volatile uint32_t *nvme_controller_submission_doorbell(nvme_controller_t *controller, size_t index) {
-	return (volatile uint32_t *)((char*)controller->regs + 0x1000 + 2 * index * controller->dstrd);
-}
-
-static volatile uint32_t *nvme_controller_completion_doorbell(nvme_controller_t *controller, size_t index) {
-	return (volatile uint32_t *)((char*)controller->regs + 0x1000 + (2 * index + 1) * controller->dstrd);
 }
 
 static uintptr_t nvme_qpair_order(nvme_qpair_t *qpair, size_t entry_size) {
@@ -133,6 +157,7 @@ static bool nvme_qpair_allocate_queue(nvme_qpair_t *qpair, nvme_queue_t *queue, 
 	if (order >= ORDERS_COUNT) return false;
 	queue->address = pmm_allocate_pages(order);
 	if (queue->address == PAGE_INVALID) return false;
+	queue->index = 0;
 	return true;
 }
 
@@ -142,12 +167,26 @@ static void nvme_qpair_free_queue(nvme_qpair_t *qpair, nvme_queue_t *queue, size
 	pmm_set_free_pages(queue->address, order);
 }
 
+static int nvme_qpair_submit_command(nvme_qpair_t *qpair, nvme_command_t *command) {
+	// TODO : pending commands when queue is full
+	spinlock_acquire(&qpair->lock);
+	nvme_submission_entry_t submission = command->submission;
+	submission.command_id = qpair->submission.index;
+	qpair->commands[qpair->submission.index]    = command;
+	qpair->submissions[qpair->submission.index] = submission;
+	qpair->submission.index = (qpair->submission.index + 1) % qpair->size;
+	*nvme_qpair_submission_doorbell(qpair) = qpair->submission.index;
+	spinlock_release(&qpair->lock);
+	return 0;
+}
+
 static nvme_qpair_t *nvme_controller_allocate_qpair(nvme_controller_t *controller, size_t index, size_t size) {
 	nvme_qpair_t *qpair = slab_alloc(&nvme_qpairs_slab);
 	if (!qpair) return NULL;
 	qpair->controller = controller;
 	qpair->index      = index;
 	qpair->size       = size;
+	qpair->phase      = NVME_COMPLETION_PHASE;
 	work_init(&qpair->work, nvme_controller_msi_work);
 
 	if (!nvme_qpair_allocate_queue(qpair, &qpair->submission, sizeof(nvme_submission_entry_t))) {
@@ -195,8 +234,8 @@ static nvme_qpair_t *nvme_controller_create_qpair(nvme_controller_t *controller,
 		controller->regs->admin_submission_queue = qpair->submission.address;
 		controller->regs->admin_completion_queue = qpair->completion.address;
 	}
-	*nvme_controller_submission_doorbell(controller, index) = 0;
-	*nvme_controller_completion_doorbell(controller, index) = 0;
+	*nvme_qpair_submission_doorbell(qpair) = 0;
+	*nvme_qpair_completion_doorbell(qpair) = 0;
 	return qpair;
 }
 
@@ -243,7 +282,12 @@ static int nvme_controller_submit_command(devnode_t *devnode, nvme_device_t *dev
 	(void)device;
 	nvme_controller_t *controller = devnode->private;
 
-	return -ENOSYS;
+	if (!(command->flags & NVME_CMD_ADMIN)) {
+		// we currently only support admin commands
+		return -ENOSYS;
+	}
+
+	return nvme_qpair_submit_command(controller->admin_qpair, command);
 }
 
 static int nvme_controller_check(devnode_t *devnode) {
