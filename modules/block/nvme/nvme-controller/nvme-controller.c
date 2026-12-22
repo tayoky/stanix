@@ -9,10 +9,11 @@
 #include <kernel/port.h>
 #include <module/nvme.h>
 #include <module/pci.h>
+#include <stdbool.h>
 #include <limits.h>
 #include <errno.h>
 
-static slab_cache_t nvme_controller_queues_slab;
+static slab_cache_t nvme_qpairs_slab;
 
 // taken from Ethereal
 typedef struct nvme_cc {
@@ -43,15 +44,25 @@ typedef struct nvme_aqa {
 	uint16_t acqs;
 } __attribute__((packed)) nvme_aqa_t;
 
-typedef struct nvme_controller_queue {
-	nvme_queue_t queue;
+typedef struct nvme_controller nvme_controller_t;
+
+typedef struct nvme_queue {
+	uintptr_t address;
+	size_t index;
+} nvme_queue_t;
+
+typedef struct nvme_qpair {
+	size_t size;
+	uint16_t index;
 	work_t work;
-	uintptr_t submission_address;
-	uintptr_t completion_address;
+	nvme_queue_t submission;
+	nvme_queue_t completion;
 	nvme_submission_entry_t *submissions;
 	nvme_completion_entry_t *completions;
+	nvme_command_t **commands;
+	nvme_controller_t *controller;
 	void *irq_handler;
-} nvme_controller_queue_t;
+} nvme_qpair_t;
 
 typedef struct nvme_regs {
 	nvme_cap_t capabilities;
@@ -75,6 +86,7 @@ typedef struct nvme_controller {
 	volatile nvme_regs_t *regs;
 	void *irq_handler;
 	size_t dstrd;
+	nvme_qpair_t *admin_qpair;
 } nvme_controller_t;
 
 static void nvme_controller_irq_line_work(work_t *work) {
@@ -83,8 +95,8 @@ static void nvme_controller_irq_line_work(work_t *work) {
 }
 
 static void nvme_controller_msi_work(work_t *work) {
-	nvme_controller_queue_t *queue = container_of(work, nvme_controller_queue_t, work);
-	nvme_controller_t *controller = queue->queue.device->controller->private;
+	nvme_qpair_t *qpair = container_of(work, nvme_qpair_t, work);
+	nvme_controller_t *controller = qpair->controller;
 	(void)controller;
 }
 
@@ -96,8 +108,8 @@ static void nvme_controller_irq_line_irq(registers_t *registers, void *data) {
 
 static void nvme_controller_msi_irq(registers_t *registers, void *data) {
 	(void)registers;
-	nvme_controller_queue_t *queue = data;
-	work_queue(&queue->work);
+	nvme_qpair_t *qpair = data;
+	work_queue(&qpair->work);
 }
 
 static volatile uint32_t *nvme_controller_submission_doorbell(nvme_controller_t *controller, size_t index) {
@@ -108,87 +120,94 @@ static volatile uint32_t *nvme_controller_completion_doorbell(nvme_controller_t 
 	return (volatile uint32_t *)((char*)controller->regs + 0x1000 + (2 * index + 1) * controller->dstrd);
 }
 
-static uintptr_t nvme_controller_queue_buffer_order(nvme_controller_queue_t *queue, size_t entry_size) {
+static uintptr_t nvme_qpair_order(nvme_qpair_t *qpair, size_t entry_size) {
 	int order = ORDER_SIZE1;
-	while (ORDER2COUNT(order) * PAGE_SIZE < queue->queue.size * entry_size && order < ORDERS_COUNT) {
+	while (ORDER2COUNT(order) * PAGE_SIZE < qpair->size * entry_size && order < ORDERS_COUNT) {
 		order++;
 	}
 	return order;
 }
 
-static uintptr_t nvme_controller_queue_buffer_allocate(nvme_controller_queue_t *queue, size_t entry_size) {
-	int order = nvme_controller_queue_buffer_order(queue, entry_size);
-	if (order >= ORDERS_COUNT) return PAGE_INVALID;
-	return pmm_allocate_pages(order);
+static bool nvme_qpair_allocate_queue(nvme_qpair_t *qpair, nvme_queue_t *queue, size_t entry_size) {
+	int order = nvme_qpair_order(qpair, entry_size);
+	if (order >= ORDERS_COUNT) return false;
+	queue->address = pmm_allocate_pages(order);
+	if (queue->address == PAGE_INVALID) return false;
+	return true;
 }
 
-static void  nvme_controller_queue_buffer_free(nvme_controller_queue_t *queue, size_t entry_size, uintptr_t address) {
-	int order = nvme_controller_queue_buffer_order(queue, entry_size);
+static void nvme_qpair_free_queue(nvme_qpair_t *qpair, nvme_queue_t *queue, size_t entry_size) {
+	int order = nvme_qpair_order(qpair, entry_size);
 	kassert(order < ORDERS_COUNT);
-	pmm_set_free_pages(address, order);
+	pmm_set_free_pages(queue->address, order);
 }
 
-static nvme_controller_queue_t *nvme_controller_allocate_queue(nvme_controller_t *controller, nvme_device_t *device, size_t index, size_t size) {
-	nvme_controller_queue_t *queue = slab_alloc(&nvme_controller_queues_slab);
-	if (!queue) return NULL;
-	nvme_queue_init(&queue->queue, device, index, size);
-	work_init(&queue->work, nvme_controller_msi_work);
+static nvme_qpair_t *nvme_controller_allocate_qpair(nvme_controller_t *controller, size_t index, size_t size) {
+	nvme_qpair_t *qpair = slab_alloc(&nvme_qpairs_slab);
+	if (!qpair) return NULL;
+	qpair->controller = controller;
+	qpair->index      = index;
+	qpair->size       = size;
+	work_init(&qpair->work, nvme_controller_msi_work);
 
-	queue->submission_address = nvme_controller_queue_buffer_allocate(queue, sizeof(nvme_submission_entry_t));
-	if (queue->submission_address == PAGE_INVALID) {
-		goto free_controller_queue;
+	if (!nvme_qpair_allocate_queue(qpair, &qpair->submission, sizeof(nvme_submission_entry_t))) {
+		goto free_qpair;
 	}
-	queue->completion_address = nvme_controller_queue_buffer_allocate(queue, sizeof(nvme_completion_entry_t));
-	if (queue->completion_address == PAGE_INVALID) {
-		goto free_submission_queue;
+	if (!nvme_qpair_allocate_queue(qpair, &qpair->completion, sizeof(nvme_completion_entry_t))) {
+		goto free_submission_qpair;
+	}
+
+	qpair->commands = kmalloc(sizeof(nvme_command_t) * qpair->size);
+	if (!qpair->commands) {
+		goto free_completion_qpair;
 	}
 
 	if (controller->msi) {
-		// on MSI we have one handler per queue
-		queue->irq_handler = resource_register_indexed_handler(controller->msi, index, nvme_controller_msi_irq, queue);
-		if (!queue->irq_handler) {
-			nvme_controller_queue_buffer_free(queue, sizeof(nvme_completion_entry_t), queue->completion_address);
-free_submission_queue:
-			nvme_controller_queue_buffer_free(queue, sizeof(nvme_submission_entry_t), queue->submission_address);
-free_controller_queue:
-			slab_free(queue);
+		// on MSI we have one handler per qpair
+		qpair->irq_handler = resource_register_indexed_handler(controller->msi, index, nvme_controller_msi_irq, qpair);
+		if (!qpair->irq_handler) {
+			kfree(qpair->commands);
+free_completion_qpair:
+			nvme_qpair_free_queue(qpair, &qpair->completion, sizeof(nvme_completion_entry_t));
+free_submission_qpair:
+			nvme_qpair_free_queue(qpair, &qpair->submission, sizeof(nvme_submission_entry_t));
+free_qpair:
+			slab_free(qpair);
 			return NULL;
 		}
 	}
 
 	// TODO : use DMA system or somethìng
-	queue->submissions = mmu_phys2virt(queue->submission_address);
-	queue->completions = mmu_phys2virt(queue->completion_address);
-	memset(queue->submissions, 0, queue->queue.size * sizeof(nvme_submission_entry_t));
-	memset(queue->completions, 0, queue->queue.size * sizeof(nvme_completion_entry_t));
-	return queue;
+	qpair->submissions = mmu_phys2virt(qpair->submission.address);
+	qpair->completions = mmu_phys2virt(qpair->completion.address);
+	memset(qpair->submissions, 0, qpair->size * sizeof(nvme_submission_entry_t));
+	memset(qpair->completions, 0, qpair->size * sizeof(nvme_completion_entry_t));
+	return qpair;
 }
 
-static nvme_queue_t *nvme_controller_create_queue(devnode_t *devnode, nvme_device_t *device, size_t index, size_t size) {
-	nvme_controller_t *controller = devnode->private;
-	nvme_controller_queue_t *queue = nvme_controller_allocate_queue(controller, device, index, size);
-	if (!queue) return ERR2PTR(-ENOMEM);	
+static nvme_qpair_t *nvme_controller_create_qpair(nvme_controller_t *controller, size_t index, size_t size) {
+	nvme_qpair_t *qpair = nvme_controller_allocate_qpair(controller, index, size);
+	if (!qpair) return ERR2PTR(-ENOMEM);	
 	if (index == NVME_QUEUE_ADMIN) {
 		// those fields are 0 based
 		controller->regs->admin_queue_attr.asqs = size - 1;
 		controller->regs->admin_queue_attr.acqs = size - 1;
-		controller->regs->admin_submission_queue = queue->submission_address;
-		controller->regs->admin_completion_queue = queue->completion_address;
+		controller->regs->admin_submission_queue = qpair->submission.address;
+		controller->regs->admin_completion_queue = qpair->completion.address;
 	}
 	*nvme_controller_submission_doorbell(controller, index) = 0;
 	*nvme_controller_completion_doorbell(controller, index) = 0;
-	return &queue->queue;
+	return qpair;
 }
 
-static void nvme_controller_free_queue(devnode_t *devnode, nvme_queue_t *nvme_queue) {
-	nvme_controller_t *controller = devnode->private;
-	nvme_controller_queue_t *queue = container_of(nvme_queue, nvme_controller_queue_t, queue);
+static void nvme_controller_free_qpair(nvme_controller_t *controller, nvme_qpair_t *qpair) {
+	kfree(qpair->commands);
 	if (controller->msi) {
-		resource_unregister_indexed_handler(controller->msi,  queue->queue.index, queue->irq_handler);
+		resource_unregister_indexed_handler(controller->msi,  qpair->index, qpair->irq_handler);
 	}
-	nvme_controller_queue_buffer_free(queue, sizeof(nvme_submission_entry_t), queue->submission_address);
-	nvme_controller_queue_buffer_free(queue, sizeof(nvme_completion_entry_t), queue->completion_address);
-	slab_free(queue);
+	nvme_qpair_free_queue(qpair, &qpair->submission, sizeof(nvme_submission_entry_t));
+	nvme_qpair_free_queue(qpair, &qpair->completion, sizeof(nvme_completion_entry_t));
+	slab_free(qpair);
 }
 
 static int nvme_controller_wait_ready(nvme_controller_t *controller, int wanted) {
@@ -197,35 +216,34 @@ static int nvme_controller_wait_ready(nvme_controller_t *controller, int wanted)
 		io_wait();
 	}
 	if (controller->regs->controller_status.rdy != wanted) {
-		kwarningf("timed out");
+		kwarningf("timed out waiting for ready to be %d\n", wanted);
 		return -ETIMEDOUT;
 	}
 	return 0;
 }
 
-static int nvme_controller_init(devnode_t *devnode, nvme_device_t *device) {
-	(void)device;
-	nvme_controller_t *controller = devnode->private;
-	controller->regs->controller_configuration.en = 1;
-
-	int ret = nvme_controller_wait_ready(controller, 1);
-	if (ret < 0) {
-		controller->regs->controller_configuration.en = 0;
-		return ret;
+static int nvme_controller_enable(nvme_controller_t *controller) {
+	if (!controller->regs->controller_configuration.en) {
+		return nvme_controller_wait_ready(controller, 0);
+		controller->regs->controller_configuration.en = 1;
 	}
-	return 0;
+	return nvme_controller_wait_ready(controller, 1);
 }
 
-static void nvme_controller_shutdown(devnode_t *devnode, nvme_device_t *device) {
-	(void)device;
-	nvme_controller_t *controller = devnode->private;
-
+static int nvme_controller_disable(nvme_controller_t *controller) {
 	if (controller->regs->controller_configuration.en) {
 		int ret = nvme_controller_wait_ready(controller, 1);
 		if (ret < 0) return ret;
 		controller->regs->controller_configuration.en = 0;
 	}
 	return nvme_controller_wait_ready(controller, 0);
+}
+
+static int nvme_controller_submit_command(devnode_t *devnode, nvme_device_t *device, nvme_command_t *command) {
+	(void)device;
+	nvme_controller_t *controller = devnode->private;
+
+	return -ENOSYS;
 }
 
 static int nvme_controller_check(devnode_t *devnode) {
@@ -278,17 +296,25 @@ static int nvme_controller_probe(devnode_t *devnode) {
 
 	controller->dstrd = 1U << (2 + capabilities.dstrd);
 
-	// reset
-	controller->regs->controller_configuration.en = 0;
-	ret = nvme_controller_wait_ready(controller, 0);
+	// reset to sane values
+	ret = nvme_controller_disable(controller);
 	if (ret < 0) goto unregister_handler;
-
-	// setup the controller to sane values
 	controller->regs->controller_configuration.mps = 0;
+
+	controller->admin_qpair = nvme_controller_create_qpair(controller, NVME_QUEUE_ADMIN, 16);
+	if (IS_ERR(controller->admin_qpair)) {
+		ret = PTR2ERR(controller->admin_qpair);
+		goto unregister_handler;
+	}
+
+	ret = nvme_controller_enable(controller);
+	if (ret < 0) goto free_admin_qpair;
 
 	controller->device = nvme_create_device(devnode, &version, &capabilities);
 	if (IS_ERR(controller->device)) {
 		ret = PTR2ERR(controller->device);
+free_admin_qpair:
+		nvme_controller_free_qpair(controller, controller->admin_qpair);
 unregister_handler:
 		if (controller->irq_line) resource_unregister_handler(controller->irq_line, controller->irq_handler);
 free_irq_resource:
@@ -307,6 +333,7 @@ free_mmio_resource:
 static void nvme_controller_detach(devnode_t *devnode) {
 	nvme_controller_t *controller = devnode->private;
 	nvme_device_destroy(controller->device);
+	nvme_controller_free_qpair(controller, controller->admin_qpair);
 	if (controller->msi) {
 		device_release_resource(devnode, controller->msi);
 	} else {
@@ -326,19 +353,16 @@ static nvme_driver_t nvme_controller_driver = {
 		.detach = nvme_controller_detach,
 		.private_size = sizeof(nvme_controller_t),
 	},
-	.create_queue        = nvme_controller_create_queue,
-	.free_queue          = nvme_controller_free_queue,
-	.init_controller     = nvme_controller_init,
-	.shutdown_controller = nvme_controller_shutdown,
+	.submit_nvme_command = nvme_controller_submit_command,
 };
 
-int nvme_controller_init_module(int argc, char **argv) {
+int nvme_controller_init(int argc, char **argv) {
 	(void)argc;
 	(void)argv;
-	slab_init(&nvme_controller_queues_slab, sizeof(nvme_controller_queue_t), "nvme-controller-queues");
+	slab_init(&nvme_qpairs_slab, sizeof(nvme_qpair_t), "nvme-qpairs");
 	int ret = driver_register(&nvme_controller_driver.driver);
 	if (ret < 0) {
-		slab_destroy(&nvme_controller_queues_slab);
+		slab_destroy(&nvme_qpairs_slab);
 		return ret;
 	}
 	return 0;
@@ -347,13 +371,13 @@ int nvme_controller_init_module(int argc, char **argv) {
 int nvme_controller_fini(void) {
 	int ret = driver_unregister(&nvme_controller_driver.driver);
 	if (ret < 0) return ret;
-	slab_destroy(&nvme_controller_queues_slab);
+	slab_destroy(&nvme_qpairs_slab);
 	return 0;
 }
 
 kmodule_t module_meta = {
 	.magic = MODULE_MAGIC,
-	.init = nvme_controller_init_module,
+	.init = nvme_controller_init,
 	.fini = nvme_controller_fini,
 	.author = "tayoky",
 	.name = "nvme-controller",
