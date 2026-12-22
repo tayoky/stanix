@@ -89,7 +89,7 @@ nvme_device_t *nvme_create_device(devnode_t *controller, nvme_version_t *version
 	kinfof("NVMe device version %hhu.%hhu\n", version->major, version->minor);
 	if (version->major != 1 || version->minor < 3) {
 		kwarningf("unsupported NVMe version\n");
-		return PTR2ERR(-ENOTSUP);
+		return ERR2PTR(-ENOTSUP);
 	}
 
 	static int required_features = NVME_CAP_CSS_ADMIN | NVME_CAP_CSS_IO | NVME_CAP_CSS_NVME;
