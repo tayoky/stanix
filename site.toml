@@ -74,3 +74,43 @@ imports = [
 	"packages/vim.toml",
 	"packages/zlib.toml",
 ]
+
+[[tasks]]
+name = "build-initrd"
+dependencies = ["stanix-base"]
+commands = [
+	{ 
+		args = ["${top}/scripts/build-initrd.sh"],
+		env = ["BUILD_DIR=${builds_dir}", "TOP=${top}", "SYSROOT=${sysroot}"],
+	}
+]
+
+[[tasks]]
+name = "build-esp"
+dependencies = ["build-initrd"]
+commands = [
+	{ 
+		args = ["${top}/scripts/build-esp.sh"],
+		env = ["BUILD_DIR=${builds_dir}", "TOOLS_DIR=${tools_dir}", "TOP=${top}", "SYSROOT=${sysroot}"],
+	}
+]
+
+[[tasks]]
+name = "build-iso-image"
+dependencies = ["build-initrd", "tool-limine-binaries"]
+commands = [
+	{ 
+		args = ["${top}/scripts/build-iso-image.sh"],
+		env = ["BUILD_DIR=${builds_dir}", "TOOLS_DIR=${tools_dir}", "TOP=${top}", "SYSROOT=${sysroot}"],
+	}
+]
+
+[[tasks]]
+name = "build-hdd-image"
+dependencies = ["build-esp", "tool-limine-binaries"]
+commands = [
+	{ 
+		args = ["${top}/scripts/build-hdd-image.sh"],
+		env = ["BUILD_DIR=${builds_dir}", "TOOLS_DIR=${tools_dir}", "TOP=${top}", "SYSROOT=${sysroot}"],
+	}
+]

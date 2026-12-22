@@ -2,23 +2,20 @@
 # build an hdd image from a sysroot
 
 set -e
-PATH="$("$TINX" get-path tool-limine-binaries)"
-IMAGE_DIR="$BUILDDIR/images"
+IMAGE_DIR="$BUILD_DIR/images"
 HDD_IMAGE="$IMAGE_DIR/stanix.hdd"
 mkdir -p "$IMAGE_DIR"
-
-"$TOP/scripts/build-esp.sh"
 
 : ${HEAD_SIZE:=1}
 : ${ESP_SIZE:=128}
 : ${EXT2_SIZE:=128}
 
-: ${ESP_ROOT:="$BUILDDIR/esp"}
+: ${ESP_ROOT:="$BUILD_DIR/esp"}
 : ${EXT2_ROOT:="$SYSROOT"}
 
-: ${HEAD_IMAGE:="$BUILDDIR/head.img"}
-: ${ESP_IMAGE:="$BUILDDIR/esp.img"}
-: ${EXT2_IMAGE:="$BUILDDIR/ext2.img"}
+: ${HEAD_IMAGE:="$BUILD_DIR/head.img"}
+: ${ESP_IMAGE:="$BUILD_DIR/esp.img"}
+: ${EXT2_IMAGE:="$BUILD_DIR/ext2.img"}
 
 dd if=/dev/zero of="$ESP_IMAGE" bs=1M count=$ESP_SIZE
 mformat -i "$ESP_IMAGE" -v "EFI" ::

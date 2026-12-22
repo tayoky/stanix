@@ -2,7 +2,7 @@
 # script to build the inital ramdisk (initrd)
 
 set -e
-INITRD="$BUILDDIR/initrd"
+INITRD="$BUILD_DIR/initrd"
 BASE_INITRD="$TOP/base/initrd"
 
 mkdir -p "$INITRD/dev" "$INITRD/tmp" "$INITRD/mnt" "$INITRD/proc" "$INITRD/sys"
@@ -12,4 +12,4 @@ cp -Pf -p -r "$SYSROOT/mod" "$INITRD"
 cp -Pf -p -r "$SYSROOT"/* "$INITRD/"
 
 
-cd "$BUILDDIR/initrd" && tar -cf "$BUILDDIR/initrd.tar" *
+cd "$INITRD" && tar -cf "$BUILD_DIR/initrd.tar" *
