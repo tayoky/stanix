@@ -148,17 +148,27 @@ static void nvme_controller_free_queue(devnode_t *devnode, nvme_queue_t *nvme_qu
 	slab_free(queue);
 }
 
-static int nvme_controller_init(devnode_t *devnode, nvme_device_t *device) {
-	(void)device;
-	nvme_controller_t *controller = devnode->private;
-	controller->regs->controller_configuration.en = 1;
+static int nvme_controller_wait_ready(nvme_controller_t *controller) {
 	// avoid inifite waiting on broken controllers
 	for (size_t i = 0; i < 100000 && !(controller->regs->controller_status.rdy); i++) {
 		io_wait();
 	}
 	if (!(controller->regs->controller_status.rdy)) {
-		controller->regs->controller_configuration.en = 0;
+		kwarningf("timed out");
 		return -ETIMEDOUT;
+	}
+	return 0;
+}
+
+static int nvme_controller_init(devnode_t *devnode, nvme_device_t *device) {
+	(void)device;
+	nvme_controller_t *controller = devnode->private;
+	controller->regs->controller_configuration.en = 1;
+
+	int ret = nvme_controller_wait_ready(controller);
+	if (ret < 0) {
+		controller->regs->controller_configuration.en = 0;
+		return ret;
 	}
 	return 0;
 }
@@ -179,7 +189,14 @@ static int nvme_controller_check(devnode_t *devnode) {
 }
 
 static int nvme_controller_probe(devnode_t *devnode) {
-	// TODO : enable bus mastering and stuff
+	pci_dev_t *pci_dev = container_of(devnode, pci_dev_t, devnode);
+
+	// enable bus mastering and memory space
+	uint16_t command = pci_config_read16(pci_dev->bus, pci_dev->device, pci_dev->function, PCI_CONFIG_COMMAND);
+	command |= PCI_COMMAND_BUS_MASTER | PCI_COMMAND_MEMORY_SPACE;
+	command &= ~PCI_COMMAND_IO_SPACE;
+	pci_config_write16(pci_dev->bus, pci_dev->device, pci_dev->function, PCI_CONFIG_COMMAND, command);
+
 	nvme_controller_t *controller = devnode->private;
 
 	controller->mmio = device_allocate_simple_resource(devnode, RESOURCE_MEMORY | RESOURCE_ACTIVE, PCI_RID_BAR0);
@@ -189,7 +206,8 @@ static int nvme_controller_probe(devnode_t *devnode) {
 	controller->regs = resource_get_vaddr(controller->mmio);
 	
 	int ret = 0;
-	controller->irq = device_allocate_simple_resource(devnode, RESOURCE_IRQ | RESOURCE_ACTIVE, RID_ANY);
+	// TODO : MSI support
+	controller->irq = device_allocate_simple_resource(devnode, RESOURCE_IRQ | RESOURCE_ACTIVE, PCI_RID_IRQ_LINE);
 	if (IS_ERR(controller->irq)) {
 		ret = PTR2ERR(controller->irq);
 		goto free_mmio_resource;
@@ -207,13 +225,18 @@ static int nvme_controller_probe(devnode_t *devnode) {
 
 	controller->dstrd = 1U << (2 + capabilities.dstrd);
 
-	// reset the controller to sane values
+	// reset
 	controller->regs->controller_configuration.en = 0;
+	ret = nvme_controller_wait_ready(controller);
+	if (ret < 0) goto unregister_handler;
+
+	// setup the controller to sane values
 	controller->regs->controller_configuration.mps = 0;
 
 	controller->device = nvme_create_device(devnode, &version, &capabilities);
 	if (IS_ERR(controller->device)) {
 		ret = PTR2ERR(controller->device);
+unregister_handler:
 		resource_unregister_handler(controller->irq, controller->irq_handler);
 free_irq_resource:
 		device_release_resource(devnode, controller->irq);

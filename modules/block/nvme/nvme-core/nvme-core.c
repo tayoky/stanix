@@ -87,6 +87,10 @@ void nvme_queue_init(nvme_queue_t *queue, nvme_device_t *device, size_t index, s
 
 nvme_device_t *nvme_create_device(devnode_t *controller, nvme_version_t *version, nvme_cap_t *capabilities) {
 	kinfof("NVMe device version %hhu.%hhu\n", version->major, version->minor);
+	if (version->major != 1 || version->minor < 3) {
+		kwarningf("unsupported NVMe version\n");
+		return PTR2ERR(-ENOTSUP);
+	}
 
 	static int required_features = NVME_CAP_CSS_ADMIN | NVME_CAP_CSS_IO | NVME_CAP_CSS_NVME;
 	if ((capabilities->css & required_features) != required_features) {
@@ -111,7 +115,6 @@ nvme_device_t *nvme_create_device(devnode_t *controller, nvme_version_t *version
 	if (ret < 0) goto free_admin_queue;
 	bus_attach_child(controller, &device->devnode, "nvme", UNIT_NOUNIT);
 
-	
 	return device;
 free_admin_queue:
 	nvme_queue_free(device->admin_queue);

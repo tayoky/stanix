@@ -41,6 +41,17 @@ typedef struct pci_dev {
 #define PCI_CONFIG_BASE_CLASS  0x0B
 #define PCI_CONFIG_HEADER_TYPE 0x0E
 
+#define PCI_COMMAND_IO_SPACE          (1U << 0)
+#define PCI_COMMAND_MEMORY_SPACE      (1U << 1)
+#define PCI_COMMAND_BUS_MASTER        (1U << 2)
+#define PCI_COMMAND_SPECIAL_CYCLES    (1U << 3)
+#define PCI_COMMAND_INVALIDATE_ENABLE (1U << 4)
+#define PCI_COMMAND_VGA_PALETTE       (1U << 5)
+#define PCI_COMMAND_PARTITY_ERROR_REP (1U << 6)
+#define PCI_COMMAND_SERR_ENABLE       (1U << 8)
+#define PCI_COMMAND_FAST_BACK_BACK    (1U << 9)
+#define PCI_COMMAND_INTERRUPT_DISABLE (1U << 10)
+
 #define PCI_STATUS_CAPABILITY_LIST (1U << 4)
 
 // header type 0x0
@@ -104,6 +115,7 @@ void pci_config_write32(uint8_t bus, uint8_t device, uint8_t function, uint8_t o
 void pci_config_write16(uint8_t bus, uint8_t device, uint8_t function, uint8_t offset, uint16_t data);
 void pci_config_write8(uint8_t bus, uint8_t device, uint8_t function, uint8_t offset, uint8_t data);
 
+// OLD
 uintptr_t pci_get_bar(pci_dev_t *addr, int ioport, int BAR);
 
 /**
