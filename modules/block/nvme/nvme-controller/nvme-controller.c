@@ -16,6 +16,20 @@
 
 static slab_cache_t nvme_qpairs_slab;
 
+typedef struct nvme_completion_entry {
+	uint32_t data;
+	uint32_t reserved;
+	uint16_t submission_queue_head_ptr;
+	uint16_t submission_queue_identifier;
+	nvme_command_id_t command_id;
+	uint16_t status;
+} __attribute__((packed)) nvme_completion_entry_t;
+
+#define NVME_COMPLETION_PHASE  0x01
+#define NVME_COMPLETION_STATUS 0xfe
+
+#define NVME_ENTRIES_PER_PRP (PAGE_SIZE / sizeof(uintptr_t))
+
 // taken from Ethereal
 typedef struct nvme_cc {
     uint32_t en:1;                  // Enable
@@ -52,6 +66,18 @@ typedef struct nvme_queue {
 	size_t index;
 } nvme_queue_t;
 
+/**
+ * @brief track a command in \ref nvme_qpair
+ */
+typedef struct nvme_tracker {
+	nvme_command_t *command;
+	uintptr_t *pages;
+	size_t pages_count;
+	size_t prp2_depth;
+	uintptr_t prp1;
+	uintptr_t prp2;
+} nvme_tracker_t;
+
 typedef struct nvme_qpair {
 	size_t size;
 	uint16_t index;
@@ -60,7 +86,7 @@ typedef struct nvme_qpair {
 	nvme_queue_t completion;
 	nvme_submission_entry_t *submissions;
 	nvme_completion_entry_t *completions;
-	nvme_command_t **commands;
+	nvme_tracker_t *trackers;
 	nvme_controller_t *controller;
 	void *irq_handler;
 	int phase;
@@ -100,25 +126,63 @@ static volatile uint32_t *nvme_qpair_completion_doorbell(nvme_qpair_t *qpair) {
 	return (volatile uint32_t *)((char*)qpair->controller->regs + 0x1000 + (2 * qpair->index + 1) * qpair->controller->dstrd);
 }
 
+static void nvme_free_prps(uintptr_t prp, size_t prp_depth) {
+	uintptr_t current_prp = prp;
+	for (size_t i = 0; i < prp_depth; i++) {
+		uintptr_t *prp_content = mmu_phys2virt(current_prp);
+		uintptr_t next_prp = prp_content[NVME_ENTRIES_PER_PRP - 1];
+
+		pmm_release_page(current_prp);
+
+		current_prp = next_prp;
+	}
+}
+
+static void nvme_free_pages(uintptr_t *pages, size_t pages_count) {
+	for (size_t i = 0; i < pages_count; i++) {
+		pmm_release_page(pages[i]);
+	}
+	kfree(pages);
+}
+
+static void nvme_tracker_free_prps(nvme_tracker_t *tracker) {
+	nvme_free_prps(tracker->prp2, tracker->prp2_depth);
+}
+
+static void nvme_tracker_free_pages(nvme_tracker_t *tracker) {
+	nvme_free_pages(tracker->pages, tracker->pages_count);
+}
+
 static void nvme_qpair_scan(nvme_qpair_t *qpair) {
+	list_t finished_commands;
 	spinlock_acquire(&qpair->lock);
-	bool need_doorbell_update = false;
+
 	while ((qpair->completions[qpair->completion.index].status & NVME_COMPLETION_PHASE) == qpair->phase) {
-		nvme_command_t *command = qpair->commands[qpair->completion.index];
-		command->completion = qpair->completions[qpair->completion.index];
-		ioreq_finish(&command->ioreq, (command->completion.status & NVME_COMPLETION_STATUS) == 0 ? 0 : -EIO);
+		nvme_command_t *command = qpair->trackers[qpair->completion.index].command;
+		command->completion_data   = qpair->completions[qpair->completion.index].data;
+		command->completion_status = (qpair->completions[qpair->completion.index].status & NVME_COMPLETION_STATUS) >> 1;
+		
+		nvme_tracker_free_prps(&qpair->trackers[qpair->completion.index]);
+		nvme_tracker_free_pages(&qpair->trackers[qpair->completion.index]);
+		list_append(&finished_commands, &command->node);
 
 		qpair->completion.index = (qpair->completion.index + 1) % qpair->size;
 		if (qpair->completion.index == 0) {
 			// we did a full loop, so we need to change the phase
 			qpair->phase ^= NVME_COMPLETION_PHASE;
 		}
-		need_doorbell_update = true;
 	}
-	if (need_doorbell_update) {
+
+	if (!list_is_empty(&finished_commands)) {
 		*nvme_qpair_completion_doorbell(qpair) = qpair->completion.index;
 	}
 	spinlock_release(&qpair->lock);
+
+	while (!list_is_empty(&finished_commands)) {
+		nvme_command_t *command = container_of(finished_commands.first_node, nvme_command_t, node);
+		list_remove(&finished_commands, &command->node);
+		ioreq_finish(&command->ioreq, (command->completion_status & NVME_COMPLETION_STATUS) == 0 ? 0 : -EIO);
+	}
 }
 
 static void nvme_controller_irq_line_work(work_t *work) {
@@ -167,13 +231,81 @@ static void nvme_qpair_free_queue(nvme_qpair_t *qpair, nvme_queue_t *queue, size
 	pmm_set_free_pages(queue->address, order);
 }
 
+static int nvme_tracker_prepare_prp_from_list(nvme_tracker_t *tracker, uintptr_t *pages, size_t pages_count, size_t offset) {
+	kassert(offset % 4 == 0);
+	if (pages_count <= 0) return 0;
+	tracker->prp1 = pages[0] + offset;
+	if (pages_count <= 1) return 0;
+
+	tracker->prp2_depth = div_up(pages_count - 2, NVME_ENTRIES_PER_PRP - 1);
+
+	uintptr_t *current = &tracker->prp2;
+
+	for (size_t depth = 0; depth < tracker->prp2_depth; depth++) {
+		uintptr_t prp = pmm_allocate_page();
+		if (prp == PAGE_INVALID) {
+			// free already allocated pages to avoid leaking
+			nvme_free_prps(tracker->prp2, depth);
+			return -ENOMEM;
+		}
+
+		*current = prp;
+
+		uintptr_t *prp_content = mmu_phys2virt(prp);
+		for (size_t i = 0; i < NVME_ENTRIES_PER_PRP - 1; i++) {
+			prp_content[i - 1] = pages[depth * (NVME_ENTRIES_PER_PRP - 1) + i + 1];
+		}
+		current = &prp_content[NVME_ENTRIES_PER_PRP - 1];
+	}
+
+	*current = pages[pages_count - 1];
+	return 0;
+}
+
+static int nvme_tracker_prepare_prp_from_continuous(nvme_tracker_t *tracker, iobuf_t *iobuf) {
+	tracker->pages_count = PAGE_ALIGN_UP(iobuf->size) / PAGE_SIZE;
+	tracker->pages       = kmalloc(tracker->pages_count * sizeof(uintptr_t));
+	if (!tracker->pages) return -ENOMEM;
+		
+	// allocate our own pages
+	for (size_t i = 0; i < tracker->pages_count; i++) {
+		tracker->pages[i] = pmm_allocate_page();
+		if (tracker->pages[i] == PAGE_INVALID) {
+			nvme_free_pages(tracker->pages, i);
+			return -ENOMEM;
+		}
+	}
+	// TODO : copy data if we are writing
+	return 0;
+}
+
+static int nvme_tracker_prepare_prp_from_iobuf(nvme_tracker_t *tracker, iobuf_t *iobuf) {
+	switch (iobuf->type) {
+	case IOBUF_TYPE_CONTINUOUS:
+		return nvme_tracker_prepare_prp_from_continuous(tracker, iobuf);
+	case IOBUF_TYPE_PAGES:
+		tracker->pages       = NULL;
+		tracker->pages_count = 0;
+		return nvme_tracker_prepare_prp_from_list(tracker, iobuf->pages_list->pages, iobuf_get_pages_count(iobuf), iobuf->offset);
+	default:
+		return -ENOTSUP;
+	}
+}
+
 static int nvme_qpair_submit_command(nvme_qpair_t *qpair, nvme_command_t *command) {
+	nvme_tracker_t tracker = {0};
+	int ret = nvme_tracker_prepare_prp_from_iobuf(&tracker, &command->iobuf);
+	if (ret < 0) return ret;
+
+	nvme_submission_entry_t submission = command->submission;
+	submission.prp1 = tracker.prp1;
+	submission.prp2 = tracker.prp2;
+	
 	// TODO : pending commands when queue is full
 	spinlock_acquire(&qpair->lock);
-	nvme_submission_entry_t submission = command->submission;
 	submission.command_id = qpair->submission.index;
-	qpair->commands[qpair->submission.index]    = command;
-	qpair->submissions[qpair->submission.index] = submission;
+	qpair->trackers[qpair->submission.index].command    = command;
+	qpair->submissions[qpair->submission.index]         = submission;
 	qpair->submission.index = (qpair->submission.index + 1) % qpair->size;
 	*nvme_qpair_submission_doorbell(qpair) = qpair->submission.index;
 	spinlock_release(&qpair->lock);
@@ -196,8 +328,8 @@ static nvme_qpair_t *nvme_controller_allocate_qpair(nvme_controller_t *controlle
 		goto free_submission_qpair;
 	}
 
-	qpair->commands = kmalloc(sizeof(nvme_command_t) * qpair->size);
-	if (!qpair->commands) {
+	qpair->trackers = kmalloc(sizeof(nvme_tracker_t) * qpair->size);
+	if (!qpair->trackers) {
 		goto free_completion_qpair;
 	}
 
@@ -205,7 +337,7 @@ static nvme_qpair_t *nvme_controller_allocate_qpair(nvme_controller_t *controlle
 		// on MSI we have one handler per qpair
 		qpair->irq_handler = resource_register_indexed_handler(controller->msi, index, nvme_controller_msi_irq, qpair);
 		if (!qpair->irq_handler) {
-			kfree(qpair->commands);
+			kfree(qpair->trackers);
 free_completion_qpair:
 			nvme_qpair_free_queue(qpair, &qpair->completion, sizeof(nvme_completion_entry_t));
 free_submission_qpair:
@@ -240,7 +372,7 @@ static nvme_qpair_t *nvme_controller_create_qpair(nvme_controller_t *controller,
 }
 
 static void nvme_controller_free_qpair(nvme_controller_t *controller, nvme_qpair_t *qpair) {
-	kfree(qpair->commands);
+	kfree(qpair->trackers);
 	if (controller->msi) {
 		resource_unregister_indexed_handler(controller->msi,  qpair->index, qpair->irq_handler);
 	}
@@ -344,6 +476,12 @@ static int nvme_controller_probe(devnode_t *devnode) {
 	ret = nvme_controller_disable(controller);
 	if (ret < 0) goto unregister_handler;
 	controller->regs->controller_configuration.mps = 0;
+
+	// submission entries are 64 = 2 ^ 6 bytes
+	controller->regs->controller_configuration.iosqes = 6;
+	
+	// submission entries are 16 = 2 ^ 4 bytes
+	controller->regs->controller_configuration.iocqes = 4;
 
 	controller->admin_qpair = nvme_controller_create_qpair(controller, NVME_QUEUE_ADMIN, 16);
 	if (IS_ERR(controller->admin_qpair)) {

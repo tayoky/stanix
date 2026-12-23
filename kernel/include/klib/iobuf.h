@@ -34,6 +34,10 @@ static inline void iobuf_init_continuous(iobuf_t *iobuf, void *buffer, size_t si
 
 int iobuf_init_pages(iobuf_t *iobuf, uintptr_t *pages, size_t offset, size_t size);
 
+static inline size_t iobuf_get_pages_count(iobuf_t *iobuf) {
+	return PAGE_ALIGN_UP(iobuf->offset + iobuf->size) / PAGE_SIZE;
+}
+
 static inline void iobuf_set_page(iobuf_t *iobuf, size_t addr, uintptr_t page) {
 	kassert(iobuf->type == IOBUF_TYPE_PAGES);
 	addr += iobuf->offset;

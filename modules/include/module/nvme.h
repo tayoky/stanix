@@ -53,21 +53,10 @@ typedef struct nvme_submission_entry {
 	nvme_namespace_t namespace;
 	uint32_t reserved[2];
 	uint64_t metadata_ptr;
-	uint64_t data_ptr[2];
+	uint64_t prp1;
+	uint64_t prp2;
 	uint32_t data[6];
 } __attribute__((packed)) nvme_submission_entry_t;
-
-typedef struct nvme_completion_entry {
-	uint32_t data0;
-	uint32_t reserved;
-	uint16_t submission_queue_head_ptr;
-	uint16_t submission_queue_identifier;
-	nvme_command_id_t command_id;
-	uint16_t status;
-} __attribute__((packed)) nvme_completion_entry_t;
-
-#define NVME_COMPLETION_PHASE  0x01
-#define NVME_COMPLETION_STATUS 0xfe
 
 typedef struct nvme_device {
 	devnode_t devnode;
@@ -84,12 +73,15 @@ typedef struct nvme_command {
 	iobuf_t iobuf;
 	list_node_t node;
 	nvme_submission_entry_t submission;
-	nvme_completion_entry_t completion;
+	uint32_t completion_data;
+	uint16_t completion_status;
 	nvme_device_t *device;
 	int flags;
 } nvme_command_t;
 
-#define NVME_CMD_ADMIN 0x01
+#define NVME_CMD_ADMIN     0x01
+#define NVME_CMD_WRITE_BUF 0x02
+#define NVME_CMD_READ_BUF  0x04
 
 typedef struct nvme_driver {
 	driver_t driver;
