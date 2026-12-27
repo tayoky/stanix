@@ -16,5 +16,6 @@ void mutex_init(mutex_t *mutex);
 int mutex_acquire(mutex_t *mutex) ATTR_ACQUIRE(mutex);
 int mutex_try_acquire(mutex_t *mutex) ATTR_TRY_ACQUIRE(mutex, 1);
 void mutex_release(mutex_t *mutex) ATTR_RELEASE(mutex);
+#define mutex_assert_acquired(mutex) kassert(atomic_load(&(mutex)->lock) == get_current_task() && "mutex acquired")
 
 #endif

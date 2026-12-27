@@ -28,6 +28,10 @@ static inline int list_is_empty(list_t *list) {
 	return list->first_node == NULL;
 }
 
-#define foreach(var,l) for(list_node_t * var = (l)->first_node ; var ; var = var ->next)
+#define list_range_foreach(node, list, start, end) for (list_node_t *node = (start); node && node != (end); node = node->next)
+#define list_foreach(node, list) list_range_foreach (node, list, (list)->first_node, NULL)
+
+// OLD
+#define foreach(node, list) list_foreach(node, list)
 
 #endif
