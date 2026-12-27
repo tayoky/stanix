@@ -99,11 +99,24 @@ static size_t vpool_seg_fit(vpool_seg_t *seg, size_t size, vpool_alloc_spec_t *s
 		if (end > spec->end)     end = spec->end;
 
 		if (spec->alignment) {
+			kassert(spec->phase < spec->alignment);
 			start = round_up(start - spec->phase, spec->alignment) + spec->phase;
+		}
+	
+		if (spec->bound) {
+			kassert(size <= spec->bound);
+			if (spec->alignment) {
+				kassert(spec->bound > spec->alignment);
+				kassert(spec->bound % spec->alignment == 0);
+			}
+			if (div_down(start, spec->bound) != div_down(end - 1, spec->bound)) {
+				// we crossed the bound
+				// so round above the bound
+				start = round_up(start - spec->phase, spec->bound) + spec->phase;
+			}
 		}
 	}
 
-	// TODO : bound
 
 	if (start >= end) return VPOOL_SCORE_NONE;
 	if (end - start < size) return VPOOL_SCORE_NONE;

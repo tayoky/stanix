@@ -6,8 +6,6 @@
 #include <stddef.h>
 #include <limits.h>
 
-// vpool comes from the vmem sun paper
-
 typedef struct vpool_seg {
 	list_node_t node;
 	union {
@@ -38,8 +36,8 @@ typedef struct vpool {
 
 typedef struct vpool_alloc_spec {
 	size_t alignment;
-	size_t phase;
-	size_t bound;
+	size_t phase;     // must be less alignment
+	size_t bound;     // must be a multiple of alignment
 	size_t start;
 	size_t end;
 } vpool_alloc_spec_t;
@@ -49,7 +47,7 @@ typedef struct vpool_alloc_spec {
 #define VPOOL_ALLOC_NEXT_FIT 3
 
 #define VPOOL_ALLOC_FAILED ((size_t)-1)
-#define VPOOL_ALLOC_ZERO   ((size_t)-2) // retruned for allocations of size 0
+#define VPOOL_ALLOC_ZERO   ((size_t)-2) // returned for allocations of size 0
 
 void vpool_init(vpool_t *vpool, const char *name, size_t quantum, size_t qcache_max);
 void vpool_destroy(vpool_t *vpool);
