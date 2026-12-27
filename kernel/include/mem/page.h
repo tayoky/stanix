@@ -27,5 +27,7 @@
 #define MEM_KHEAP_START   0xfffffe8000000000
 #define MEM_KERNEL_START  0xffffffff80000000
 #define MEM_MODULE_START  0xffffffffa0000000
+#define MEM_KMEM_START    0xffffffffb0000000
+#define MEM_KMEM_END      0xfffffffff0000000
 
 #endif

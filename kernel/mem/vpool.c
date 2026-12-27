@@ -4,11 +4,11 @@
 
 /// vpool is based on the famous vmem paper
 
-static slab_cache_t vpool_seg_slab;
+static slab_cache_t vpool_segs_slab;
 
 static vpool_seg_t *vpool_seg_alloc(void) {
 	// TODO : pull from static pool for bootsrap
-	return slab_alloc(&vpool_seg_slab);
+	return slab_alloc(&vpool_segs_slab);
 }
 
 static void vpool_seg_free(vpool_seg_t *seg) {
@@ -84,7 +84,7 @@ static vpool_seg_t *vpool_allocated_seg_lookup(vpool_t *vpool, uintptr_t base) {
 
 #define VPOOL_SCORE_NONE ((size_t)-1)
 
-static size_t vpool_seg_fit(vpool_seg_t *seg, size_t size, vpool_alloc_spec_t *spec, uintptr_t *start_ret, uintptr_t *end_ret) {
+static size_t vpool_fit_seg(vpool_t *vpool, vpool_seg_t *seg, size_t size, vpool_alloc_spec_t *spec, uintptr_t *start_ret, uintptr_t *end_ret) {
 	if (seg->type != VPOOL_SEG_FREE) return VPOOL_SCORE_NONE;
 	if (seg->size < size) return VPOOL_SCORE_NONE;
 
@@ -99,11 +99,13 @@ static size_t vpool_seg_fit(vpool_seg_t *seg, size_t size, vpool_alloc_spec_t *s
 		if (end > spec->end)     end = spec->end;
 
 		if (spec->alignment) {
+			kassert(spec->alignment % vpool->quantum == 0);
 			kassert(spec->phase < spec->alignment);
 			start = round_up(start - spec->phase, spec->alignment) + spec->phase;
 		}
 	
 		if (spec->bound) {
+			kassert(spec->bound % vpool->quantum == 0);
 			kassert(size <= spec->bound);
 			if (spec->alignment) {
 				kassert(spec->bound > spec->alignment);
@@ -120,12 +122,15 @@ static size_t vpool_seg_fit(vpool_seg_t *seg, size_t size, vpool_alloc_spec_t *s
 
 	if (start >= end) return VPOOL_SCORE_NONE;
 	if (end - start < size) return VPOOL_SCORE_NONE;
+	if (end - start > size) end = start + size;
 
 	if (start_ret) *start_ret = start;
 	if (end_ret)   *end_ret   = end;
 
-	// the score is the waste
-	return (end - start) - size;
+
+	// the score is the unused space
+	// to punish fragmentation
+	return seg->size - size;
 }
 
 /**
@@ -182,8 +187,9 @@ static uintptr_t vpool_do_alloc(vpool_t *vpool, vpool_seg_t *seg, uintptr_t star
 	mutex_assert_acquired(&vpool->lock);
 	vpool_remove_seg_from_freelist(vpool, seg);
 	if (start != seg->start) {
-		seg = vpool_split_seg(vpool, seg, start);
-		if (!seg) goto error;
+		vpool_seg_t *new_seg = vpool_split_seg(vpool, seg, start);
+		if (!new_seg) goto error;
+		seg = new_seg;
 	}
 	if (end != seg->start + seg->size) {
 		if (!vpool_split_seg(vpool, seg, end)) goto error;
@@ -204,7 +210,7 @@ void vpool_init(vpool_t *vpool, const char *name, size_t quantum, size_t qcache_
 	memset(vpool, 0, sizeof(vpool_t));
 	mutex_init(&vpool->lock);
 	vpool->name       = name;
-	vpool->quantum    = quantum;
+	vpool->quantum    = quantum ? quantum : 1;
 	vpool->qcache_max = qcache_max;
 }
 
@@ -220,6 +226,8 @@ void vpool_destroy(vpool_t *vpool) {
 
 int vpool_add(vpool_t *vpool, uintptr_t start, uintptr_t end) {
 	kassert(end >= start);
+	kassert(start % vpool->quantum == 0);
+	kassert(end   % vpool->quantum == 0);
 	if (end == start) return 0;
 	vpool_seg_t *seg = vpool_seg_alloc();
 	if (!seg) return -ENOMEM;
@@ -253,7 +261,7 @@ static uintptr_t vpool_alloc_spec_next_fit(vpool_t *vpool, size_t size, vpool_al
 	list_range_foreach (node, &vpool->segments, vpool->cursor ? &vpool->cursor->node : NULL, NULL) {
 		vpool_seg_t *seg = container_of(node, vpool_seg_t, node);
 		uintptr_t start, end;
-		if (vpool_seg_fit(seg, size, spec, &start, &end) == VPOOL_SCORE_NONE) {
+		if (vpool_fit_seg(vpool, seg, size, spec, &start, &end) == VPOOL_SCORE_NONE) {
 			continue;
 		}
 		return vpool_do_alloc(vpool, seg, start, end);
@@ -263,7 +271,7 @@ static uintptr_t vpool_alloc_spec_next_fit(vpool_t *vpool, size_t size, vpool_al
 	list_range_foreach (node, &vpool->segments, vpool->segments.first_node, vpool->cursor ? &vpool->cursor->node : NULL) {
 		vpool_seg_t *seg = container_of(node, vpool_seg_t, node);
 		uintptr_t start, end;
-		if (vpool_seg_fit(seg, size, spec, &start, &end) == VPOOL_SCORE_NONE) {
+		if (vpool_fit_seg(vpool, seg, size, spec, &start, &end) == VPOOL_SCORE_NONE) {
 			continue;
 		}
 		return vpool_do_alloc(vpool, seg, start, end);
@@ -280,7 +288,7 @@ static uintptr_t vpool_alloc_spec_in_freelist(vpool_t *vpool, list_t *freelist, 
 	list_foreach (node, freelist) {
 		vpool_seg_t *seg = container_of(node, vpool_seg_t, freelist_node);
 		uintptr_t start, end;
-		size_t score = vpool_seg_fit(seg, size, spec, &start, &end);
+		size_t score = vpool_fit_seg(vpool, seg, size, spec, &start, &end);
 		if (score >= best_score) continue;
 		
 		best_seg   = seg;
@@ -305,6 +313,7 @@ static uintptr_t vpool_alloc_spec_in_freelist(vpool_t *vpool, list_t *freelist, 
 
 static uintptr_t vpool_raw_alloc_spec(vpool_t *vpool, size_t size, vpool_alloc_spec_t *spec, int type) {
 	mutex_assert_acquired(&vpool->lock);
+	kassert(size % vpool->quantum == 0);
 	if (size == 0) return VPOOL_ALLOC_ZERO;
 	if (type == VPOOL_ALLOC_NEXT_FIT) {
 		return vpool_alloc_spec_next_fit(vpool, size, spec);
@@ -340,4 +349,31 @@ void vpool_free(vpool_t *vpool, uintptr_t base, size_t size) {
 	vpool_merge_seg(vpool, seg);
 	vpool_add_seg_to_freelist(vpool, seg);
 	mutex_release(&vpool->lock);
+}
+
+static const char *vpool_seg_type_to_str(int type) {
+	switch (type) {
+	case VPOOL_SEG_ALLOCATED:
+		return "allocated";
+	case VPOOL_SEG_FREE:
+		return "free";
+	default:
+		return "unknown";
+	}
+}
+
+static void vpool_seg_debug(vpool_seg_t *seg) {
+	kdebugf("segment %9s start=%zx size=%zx\n", vpool_seg_type_to_str(seg->type), seg->start, seg->size);
+}
+
+void vpool_debug(vpool_t *vpool) {
+	kdebugf("vpool '%s' dump\n", vpool->name);
+	list_foreach (node, &vpool->segments) {
+		vpool_seg_t *seg = container_of(node, vpool_seg_t, node);
+		vpool_seg_debug(seg);
+	}
+}
+
+void init_vpool(void) {
+	slab_init(&vpool_segs_slab, sizeof(vpool_seg_t), "vpool-segs");
 }

@@ -60,4 +60,7 @@ static inline uintptr_t vpool_alloc(vpool_t *vpool, size_t size, int type) {
 }
 
 void vpool_free(vpool_t *vpool, uintptr_t base, size_t size);
+void vpool_debug(vpool_t *vpool);
+
+void init_vpool(void);
 #endif

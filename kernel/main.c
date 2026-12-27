@@ -35,6 +35,8 @@
 #include <kernel/workqueue.h>
 #include <kernel/cmdline.h>
 #include <kernel/fsthreads.h>
+#include <kernel/kmem.h>
+#include <kernel/vpool.h>
 #include <kernel/elf.h>
 #include <kernel/shebang.h>
 #include <sys/time.h>
@@ -116,6 +118,8 @@ void kmain(void) {
 	kinfof("used pages: 0x%lx\n", pmm_get_used_pages());
 	init_mmu();
 	init_second_stage_pmm();
+	init_vpool();
+	init_kmem();
 	init_kheap();
 	init_xarray();
 	init_acpi();

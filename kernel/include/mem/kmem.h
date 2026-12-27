@@ -18,14 +18,14 @@ void kmem_vfree(void *ptr, size_t size);
  * @param flags allocations flags to allocate with
  * @return a pointer to the virtual memory on success or NULL
  */
-ATTR_MUST_USE ATTR_MALLOC(kmem_vfree, 1) void *kmem_valloc_flags(size_t size, int flags);
+ATTR_MUST_USE ATTR_MALLOC(kmem_vfree, 1) ATTR_ALLOC_SIZE(1) void *kmem_valloc_flags(size_t size, int flags);
 
 /**
  * @param allocate non backed virtual memory
  * @param size the amount of virtual memory to allocate
  * @return a pointer to the virtual memory on success or NULL
  */
-ATTR_MUST_USE ATTR_MALLOC(kmem_vfree, 1) static inline void *kmem_valloc(size_t size) {
+ATTR_MUST_USE ATTR_MALLOC(kmem_vfree, 1) ATTR_ALLOC_SIZE(1) static inline void *kmem_valloc(size_t size) {
 	return kmem_valloc_flags(size, 0);
 }
 
@@ -42,14 +42,14 @@ void kmem_free(void *ptr, size_t size);
  * @param flags allocations flags to allocate with
  * @return a pointer to the memory on success or NULL
  */
-ATTR_MUST_USE ATTR_MALLOC(kmem_free, 1) void *kmem_alloc_flags(size_t size, int flags);
+ATTR_MUST_USE ATTR_MALLOC(kmem_free, 1) ATTR_ALLOC_SIZE(1) void *kmem_alloc_flags(size_t size, int flags);
 
 /**
  * @param allocate backed virtual memory
  * @param size the amount of memory to allocate
  * @return a pointer to the memory on success or NULL
  */
-ATTR_MUST_USE ATTR_MALLOC(kmem_free, 1) static inline void *kmem_alloc(size_t size) {
+ATTR_MUST_USE ATTR_MALLOC(kmem_free, 1) ATTR_ALLOC_SIZE(1) static inline void *kmem_alloc(size_t size) {
 	return kmem_alloc_flags(size, 0);
 }
 
