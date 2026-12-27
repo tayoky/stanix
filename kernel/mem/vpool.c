@@ -292,6 +292,11 @@ static uintptr_t vpool_alloc_spec_in_freelist(vpool_t *vpool, list_t *freelist, 
 			// immediately allocate on the first fit
 			break;
 		}
+
+		if (score == 0) {
+			// we cannot find better
+			break;
+		}
 	}
 
 	if (!best_seg) return VPOOL_ALLOC_FAILED;
