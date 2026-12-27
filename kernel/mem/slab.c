@@ -2,37 +2,39 @@
 #include <kernel/string.h>
 #include <kernel/slab.h>
 #include <kernel/pmm.h>
+#include <kernel/kmem.h>
 #include <kernel/mmu.h>
 #include <kernel/config.h>
 #include <errno.h>
 
 static list_t slabs_list;
 
-static void slab_calculate_order(slab_cache_t *slab_cache) {
-	// for small object keep small order
+static void slab_calculate_slab_size(slab_cache_t *slab_cache) {
+	// for small object keep small slab size
 	if (slab_cache->size < 1024) {
-		slab_cache->order = ORDER_SIZE1;
+		slab_cache->slab_size = PAGE_SIZE;
 		return;
 	}
 
 	size_t best_waste = SIZE_MAX;
-	int best_order = ORDER_SIZE64;
-	for (int order=0; order < ORDERS_COUNT; order++) {
-		size_t usable_size = ORDER2COUNT(order) * PAGE_SIZE - sizeof(slab_t);
+	int best_size = PAGE_SIZE * 64;
+	for (int order = 0; order < 6; order++) {
+		size_t size = PAGE_SIZE * (1U << order);
+		size_t usable_size = size - sizeof(slab_t);
 		size_t objects_per_slab = usable_size / slab_cache->size;
 		if (objects_per_slab == 0) continue;
 		size_t used_size = objects_per_slab * slab_cache->size;
 		size_t wasted_size = usable_size - used_size;
 
-		// big order need really smaller wasted to be choiced
+		// big sizes need really smaller wasted to be choosed
 		// so we give a penalty based on order
-		size_t penalty = 256 * (ORDER2COUNT(order) - 1);
+		size_t penalty = 256 * (size - 1);
 		if (wasted_size + penalty <= best_waste) {
 			best_waste = wasted_size;
-			best_order = order;
+			best_size = order;
 		}
 	}
-	slab_cache->order = best_order;
+	slab_cache->slab_size = best_size;
 }
 
 int slab_init(slab_cache_t *slab_cache, size_t size, const char *name) {
@@ -46,7 +48,7 @@ int slab_init(slab_cache_t *slab_cache, size_t size, const char *name) {
 	}
 	slab_cache->name = name;
 	slab_cache->size = size;
-	slab_calculate_order(slab_cache);
+	slab_calculate_slab_size(slab_cache);
 	list_append(&slabs_list, &slab_cache->node);
 	return 0;
 }
@@ -60,19 +62,18 @@ list_t *slab_get_list(void) {
 }
 
 static slab_t *new_slab(slab_cache_t *slab_cache) {
-	uintptr_t page = pmm_allocate_pages(slab_cache->order);
-	if (page == PAGE_INVALID) return NULL;
-
-	slab_t *slab = mmu_phys2virt(page);
+	slab_t *slab = kmem_alloc(slab_cache->slab_size);
+	if (!slab) return NULL;
 	memset(slab, 0, sizeof(slab_t));
 	slab->cache = slab_cache;
 	slab->state = SLAB_FREE;
-	for (size_t i=0; i < ORDER2COUNT(slab_cache->order); i++) {
-		pmm_page_info(page + i * PAGE_SIZE)->private = slab;
+	for (size_t offset = 0; offset < slab_cache->slab_size; offset += PAGE_SIZE) {
+		uintptr_t page = mmu_virt2phys((char*)slab + offset);
+		pmm_page_info(page)->private = slab;
 	}
 
 	// init the free list
-	size_t objects_count = (ORDER2COUNT(slab_cache->order) * PAGE_SIZE - sizeof(slab_t)) / slab_cache->size;
+	size_t objects_count = (slab_cache->slab_size - sizeof(slab_t)) / slab_cache->size;
 	for (size_t i=0; i < objects_count; i++) {
 		slab_free_node_t *current = (slab_free_node_t *)((uintptr_t)slab + sizeof(slab_t) + i * slab_cache->size);
 		if (i == objects_count - 1) {
@@ -97,8 +98,7 @@ static void *slab_evict(slab_cache_t *slab_cache) {
 
 static void free_slab(slab_t *slab) {
 	spinlock_assert_acquired(&slab->cache->lock);
-	uintptr_t pages = mmu_virt2phys(slab);
-	pmm_set_free_pages(pages, slab->cache->order);
+	kmem_free(slab, slab->cache->slab_size);
 }
 
 void *slab_alloc(slab_cache_t *slab_cache) {

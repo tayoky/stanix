@@ -43,7 +43,6 @@ void *kmem_alloc_flags(size_t size, int flags) {
 #ifdef ENABLE_POISON
 	memset(ptr, 0xaa, size);
 #endif
-	vpool_debug(&kmem_vpool);
 	return ptr;
 }
 

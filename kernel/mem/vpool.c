@@ -1,17 +1,36 @@
 #include <kernel/vpool.h>
 #include <kernel/slab.h>
+#include <stdbool.h>
 #include <errno.h>
 
 /// vpool is based on the famous vmem paper
 
+#define VPOOL_BOOTSTRAP_SEGS_COUNT 16
+
+static vpool_seg_t vpool_segs_boostrap[VPOOL_BOOTSTRAP_SEGS_COUNT];
+static size_t vpool_segs_boostrap_index = 0;
+static bool vpool_initalized = false;
 static slab_cache_t vpool_segs_slab;
 
 static vpool_seg_t *vpool_seg_alloc(void) {
-	// TODO : pull from static pool for bootsrap
-	return slab_alloc(&vpool_segs_slab);
+	if (vpool_initalized) {
+		return slab_alloc(&vpool_segs_slab);
+	} else {
+		// during boostrap the slab allocator isen't ready
+		// also note that during boostrap there is no concurency
+		// so we do not need locks
+		if (vpool_segs_boostrap_index >= VPOOL_BOOTSTRAP_SEGS_COUNT) {
+			return NULL;
+		}
+		return &vpool_segs_boostrap[vpool_segs_boostrap_index++];
+	}
 }
 
 static void vpool_seg_free(vpool_seg_t *seg) {
+	// boostrap segs cannot be freed and are lost forever
+	if (seg >= vpool_segs_boostrap && seg <= &vpool_segs_boostrap[VPOOL_BOOTSTRAP_SEGS_COUNT - 1]) {
+		return;
+	}
 	slab_free(seg);
 }
 
@@ -376,4 +395,5 @@ void vpool_debug(vpool_t *vpool) {
 
 void init_vpool(void) {
 	slab_init(&vpool_segs_slab, sizeof(vpool_seg_t), "vpool-segs");
+	vpool_initalized = true;
 }
