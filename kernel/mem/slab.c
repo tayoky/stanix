@@ -37,6 +37,8 @@ static void slab_calculate_slab_size(slab_cache_t *slab_cache) {
 	slab_cache->slab_size = best_size;
 }
 
+// TODO : slab_get_objects_per_slab
+
 int slab_init(slab_cache_t *slab_cache, size_t size, const char *name) {
 	if (size > PAGE_SIZE - sizeof(slab_t)) return -EINVAL;
 	kdebugf("init slab '%s'\n", name);
@@ -54,6 +56,7 @@ int slab_init(slab_cache_t *slab_cache, size_t size, const char *name) {
 }
 
 void slab_destroy(slab_cache_t *slab_cache) {
+	// TODO : free every slab
 	list_remove(&slabs_list, &slab_cache->node);
 }
 
@@ -61,8 +64,8 @@ list_t *slab_get_list(void) {
 	return &slabs_list;
 }
 
-static slab_t *new_slab(slab_cache_t *slab_cache) {
-	slab_t *slab = kmem_alloc(slab_cache->slab_size);
+static slab_t *new_slab(slab_cache_t *slab_cache, int flags) {
+	slab_t *slab = kmem_alloc_flags(slab_cache->slab_size, flags);
 	if (!slab) return NULL;
 	memset(slab, 0, sizeof(slab_t));
 	slab->cache = slab_cache;
@@ -101,7 +104,7 @@ static void free_slab(slab_t *slab) {
 	kmem_free(slab, slab->cache->slab_size);
 }
 
-void *slab_alloc(slab_cache_t *slab_cache) {
+void *slab_alloc_flags(slab_cache_t *slab_cache, int flags) {
 	int irq_save = spinlock_acquire_irq(&slab_cache->lock);
 	slab_t *slab;
 	if (list_is_empty(&slab_cache->partial)) {
@@ -109,7 +112,8 @@ void *slab_alloc(slab_cache_t *slab_cache) {
 		// take a free slab and move it into partial
 		if (list_is_empty(&slab_cache->free)) {
 			// we need to create a new slab
-			slab = new_slab(slab_cache);
+			// FIXME : cannot call new_slab with lock acquired
+			slab = new_slab(slab_cache, flags);
 			if (!slab) {
 				// FIXME : maybee we should release later
 				spinlock_release_irq(&slab_cache->lock, irq_save);
@@ -121,9 +125,9 @@ void *slab_alloc(slab_cache_t *slab_cache) {
 				}
 				return data;
 			}
-			list_remove(&slab_cache->free, &slab->node);
 		} else {
 			slab = container_of(slab_cache->free.first_node, slab_t, node);
+			list_remove(&slab_cache->free, &slab->node);
 		}
 
 		// move the slab in partial list

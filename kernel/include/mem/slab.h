@@ -36,6 +36,8 @@ typedef struct slab_cache {
     spinlock_t lock;
     size_t slab_size;
     size_t size;
+	size_t reserve;
+	size_t free_objects;
 } slab_cache_t;
 
 /**
@@ -58,8 +60,13 @@ void slab_destroy(slab_cache_t *slab_cache);
  */
 list_t *slab_get_list(void);
 
+void slab_reserve(slab_cache_t *slab_cache, size_t objects_count);
 
 void slab_free(void *ptr);
-void *slab_alloc(slab_cache_t *slab_cache) ATTR_MALLOC(slab_free, 1);
+ATTR_MUST_USE ATTR_MALLOC(slab_free, 1) void *slab_alloc_flags(slab_cache_t *slab_cache, int flags);
+
+ATTR_MUST_USE ATTR_MALLOC(slab_free, 1) static inline void *slab_alloc(slab_cache_t *slab_cache){
+	return slab_alloc_flags(slab_cache, 0);
+}
 
 #endif

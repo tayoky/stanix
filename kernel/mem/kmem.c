@@ -18,9 +18,8 @@ void init_kmem(void) {
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wanalyzer-malloc-leak"
 void *kmem_valloc_flags(size_t size, int flags) {
-	// TODO : communicate the flags
 	if (size == 0) return NULL;
-	uintptr_t ptr = vpool_alloc(&kmem_vpool, PAGE_ALIGN_UP(size), VPOOL_ALLOC_BEST_FIT);
+	uintptr_t ptr = vpool_alloc(&kmem_vpool, PAGE_ALIGN_UP(size), ALLOC_FLAG_BEST_FIT | (flags & ~ALLOC_FLAG_FITS));
 	if (ptr == VPOOL_ALLOC_FAILED) return NULL;
 	return (void*)ptr;
 }
