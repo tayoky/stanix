@@ -11,4 +11,6 @@
 #define kassert(cond) {if (!cond) __builtin_unreachable();}
 #endif
 
+#define static_kassert(...) _Static_assert(__VA_ARGS__)
+
 #endif

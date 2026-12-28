@@ -5,7 +5,18 @@
 #include <kernel/kmem.h>
 #include <kernel/mmu.h>
 #include <kernel/config.h>
+#include <stdbool.h>
 #include <errno.h>
+
+static_kassert(sizeof(slab_t) % 16 == 0);
+
+static bool slab_is_valid_object(slab_t *slab, void *ptr) {
+	slab_cache_t *slab_cache = slab->cache;
+	if ((uintptr_t)ptr < (uintptr_t)slab + sizeof(slab_t)) return false;
+	if ((uintptr_t)ptr >= (uintptr_t)slab + slab_cache->slab_size) return false;
+	if (((uintptr_t)ptr - (uintptr_t)slab - sizeof(slab_t)) % slab_cache->size != 0) return false;
+	return true;
+}
 
 static list_t slabs_list;
 
@@ -16,7 +27,7 @@ static void slab_calculate_slab_size(slab_cache_t *slab_cache) {
 		return;
 	}
 
-	size_t best_waste = SIZE_MAX;
+	size_t best_score = SIZE_MAX;
 	int best_size = PAGE_SIZE * 64;
 	for (int order = 0; order < 6; order++) {
 		size_t size = PAGE_SIZE * (1U << order);
@@ -28,30 +39,28 @@ static void slab_calculate_slab_size(slab_cache_t *slab_cache) {
 
 		// big sizes need really smaller wasted to be choosed
 		// so we give a penalty based on order
-		size_t penalty = 256 * (size - 1);
-		if (wasted_size + penalty <= best_waste) {
-			best_waste = wasted_size;
-			best_size = order;
+		size_t penalty = 256 * (order - 1);
+		size_t score = wasted_size + penalty;
+		if (score <= best_score) {
+			best_score = score;
+			best_size = size;
 		}
 	}
 	slab_cache->slab_size = best_size;
 }
-
-// TODO : slab_get_objects_per_slab
-
 int slab_init(slab_cache_t *slab_cache, size_t size, const char *name) {
-	if (size > PAGE_SIZE - sizeof(slab_t)) return -EINVAL;
-	kdebugf("init slab '%s'\n", name);
-	memset(slab_cache, 0, sizeof(slab_cache_t));
-
 	// round size to multiple of 16
 	if (size % 16 != 0) {
 		size += 16 - (size % 16);
 	}
+	if (size > PAGE_SIZE - sizeof(slab_t)) return -EINVAL;
+	
+	memset(slab_cache, 0, sizeof(slab_cache_t));
 	slab_cache->name = name;
 	slab_cache->size = size;
 	slab_calculate_slab_size(slab_cache);
 	list_append(&slabs_list, &slab_cache->node);
+	kdebugf("initialized slab slab_size=%zu name='%s'\n", slab_cache->slab_size, name);
 	return 0;
 }
 
@@ -62,6 +71,15 @@ void slab_destroy(slab_cache_t *slab_cache) {
 
 list_t *slab_get_list(void) {
 	return &slabs_list;
+}
+
+static size_t slab_get_objects_per_slab(slab_cache_t *slab_cache) {
+	size_t usable_size = slab_cache->slab_size - sizeof(slab_t);
+	return usable_size / slab_cache->size;
+}
+
+static slab_free_node_t *slab_get_object_at(slab_cache_t *slab_cache, slab_t *slab, size_t index) {
+	return (slab_free_node_t *)((uintptr_t)slab + sizeof(slab_t) + index * slab_cache->size);
 }
 
 static slab_t *new_slab(slab_cache_t *slab_cache, int flags) {
@@ -77,17 +95,17 @@ static slab_t *new_slab(slab_cache_t *slab_cache, int flags) {
 
 	// init the free list
 	size_t objects_count = (slab_cache->slab_size - sizeof(slab_t)) / slab_cache->size;
-	for (size_t i=0; i < objects_count; i++) {
-		slab_free_node_t *current = (slab_free_node_t *)((uintptr_t)slab + sizeof(slab_t) + i * slab_cache->size);
+	for (size_t i=0; i < slab_get_objects_per_slab(slab_cache); i++) {
+		slab_free_node_t *current = slab_get_object_at(slab_cache, slab, i);
 		if (i == objects_count - 1) {
 			// this is the last element
 			current->next = NULL;
 		} else {
-			slab_free_node_t *next = (slab_free_node_t *)((uintptr_t)slab + sizeof(slab_t) + (i + 1) * slab_cache->size);
+			slab_free_node_t *next = slab_get_object_at(slab_cache, slab, i + 1);
 			current->next = next;
 		}
 	}
-	slab->free = (slab_free_node_t *)((uintptr_t)slab + sizeof(slab_t));
+	slab->free = slab_get_object_at(slab_cache, slab, 0);
 	return slab;
 }
 
@@ -138,8 +156,11 @@ void *slab_alloc_flags(slab_cache_t *slab_cache, int flags) {
 	}
 
 	slab_free_node_t *node = slab->free;
+	kdebugf("allocate node=%p node->next=%p slab=%p cache='%s'\n", node, node->next, slab, slab_cache->name);
+	kassert(slab_is_valid_object(slab, node));
 	slab->free = node->next;
 	slab->allocated_count++;
+	kassert(!node->next || slab_is_valid_object(slab, node->next));
 
 	if (!slab->free) {
 		// the slab is full
@@ -161,9 +182,11 @@ void *slab_alloc_flags(slab_cache_t *slab_cache, int flags) {
 }
 
 void slab_free(void *ptr) {
+	if (!ptr) return;
 	uintptr_t page = PAGE_ALIGN_DOWN(mmu_virt2phys(ptr));
 	slab_t *slab = pmm_page_info(page)->private;
 	slab_cache_t *slab_cache = slab->cache;
+	kassert(slab_is_valid_object(slab, ptr));
 
 	if (slab_cache->destructor) {
 		slab_cache->destructor(slab_cache, ptr);
@@ -179,6 +202,8 @@ void slab_free(void *ptr) {
 	slab_free_node_t *node = ptr;
 	node->next = slab->free;
 	slab->free = node;
+	kdebugf("freeing  node=%p node->next=%p slab=%p cache='%s'\n", node, node->next, slab, slab_cache->name);
+	kassert(!node->next || slab_is_valid_object(slab, node->next));
 
 	slab->allocated_count--;
 	if (slab->allocated_count == 0) {

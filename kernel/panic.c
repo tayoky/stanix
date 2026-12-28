@@ -21,7 +21,7 @@ ATTR_NORETURN void panic(const char *error, registers_t *fault) {
 		tid       = get_current_task()->tid;
 		stack_top = KSTACK_TOP(get_current_task()->kernel_stack);
 	}
-	kfatalf(COLOR_RED "================= ERROR : KERNEL PANIC =================\n");
+	kfatalf("================= ERROR : KERNEL PANIC =================\n");
 	kfatalf("error : %s\n", error);
 	if (fault) kfatalf("code : 0x%lx\n", fault->err_code);
 	kfatalf("========================= INFO =========================\n");
@@ -35,7 +35,6 @@ ATTR_NORETURN void panic(const char *error, registers_t *fault) {
 	}
 	arch_registers_stacktrace(fault, KOUT_FATAL);
 
-	kfatalf(COLOR_RESET);
 	arch_halt();
 	__builtin_unreachable();
 }
