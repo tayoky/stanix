@@ -29,4 +29,8 @@
 // so this option enable core dump
 #define ENABLE_CORE_DUMP
 
+// enable the hhdm (higher half direct mapping)
+// cannot work on 32 bits systems
+#define ENABLE_HHDM
+
 #endif

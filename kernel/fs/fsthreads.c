@@ -1,6 +1,7 @@
 #include <kernel/cache.h>
 #include <kernel/scheduler.h>
 #include <kernel/sleep.h>
+#include <kernel/zone.h>
 
 static task_t *writeback_task = NULL;
 static task_t *evicter_task   = NULL;
@@ -43,7 +44,9 @@ static void evicter_thread() {
 		to_evict *= 2;
 		if (to_evict < 4) to_evict = 4;
 		
-		cache_evict(to_evict);
+		size_t evicted = 0;
+		evicted += zone_evict(to_evict - evicted);
+		evicted += cache_evict(to_evict - evicted);
 		block_prepare();
 		block_task();
 	}

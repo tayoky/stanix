@@ -4,12 +4,17 @@
 #include <kernel/kmem.h>
 #include <kernel/mmu.h>
 #include <kernel/config.h>
+#include <kernel/atomic.h>
+#include <kernel/mutex.h>
 #include <stdbool.h>
 #include <errno.h>
 
 static_kassert(sizeof(zone_slab_t) % 16 == 0);
 
+mutex_t zones_list_lock;
 list_t zones_list;
+static ATOMIC(ssize_t) zone_evictable_pages;
+static ATOMIC(ssize_t) zone_used_pages;
 
 static bool zone_slab_is_valid_object(zone_slab_t *slab, void *ptr) {
 	zone_t *zone = slab->zone;
@@ -64,6 +69,7 @@ static zone_free_node_t *zone_slab_get_object_at(zone_slab_t *slab, size_t index
 static zone_slab_t *zone_new_slab(zone_t *zone, int flags) {
 	zone_slab_t *slab = kmem_alloc_aligned_flags(zone->slab_size, zone->slab_size, flags);
 	if (!zone) return NULL;
+	atomic_fetch_add(&zone_used_pages, zone->slab_size / PAGE_SIZE);
 	memset(slab, 0, sizeof(zone_slab_t));
 	slab->zone = zone;
 	slab->state = ZONE_SLAB_FREE;
@@ -85,7 +91,17 @@ static zone_slab_t *zone_new_slab(zone_t *zone, int flags) {
 }
 
 static void zone_slab_free(zone_slab_t *slab) {
-	kmem_free(slab, slab->zone->slab_size);
+	zone_t *zone = slab->zone;
+	kmem_free(slab, zone->slab_size);
+	atomic_fetch_sub(&zone_used_pages, zone->slab_size / PAGE_SIZE);
+}
+
+static void zone_slab_mark_evictable(zone_slab_t *slab) {
+	atomic_fetch_add(&zone_evictable_pages, slab->zone->slab_size / PAGE_SIZE);
+}
+
+static void zone_slab_mark_non_evictable(zone_slab_t *slab) {
+	atomic_fetch_sub(&zone_evictable_pages, slab->zone->slab_size / PAGE_SIZE);
 }
 
 static list_t *zone_get_list(zone_t *zone, int state) {
@@ -104,12 +120,14 @@ static list_t *zone_get_list(zone_t *zone, int state) {
 static void zone_slab_remove_from_list(zone_slab_t *slab) {
 	list_t *list = zone_get_list(slab->zone, slab->state);
 	list_remove(list, &slab->node);
+	if (slab->state == ZONE_SLAB_FREE) zone_slab_mark_non_evictable(slab);
 }
 
 static void zone_slab_add_to_list(zone_slab_t *slab, int state) {
 	list_t *list = zone_get_list(slab->zone, state);
 	slab->state = state;
 	list_prepend(list, &slab->node);
+	if (slab->state == ZONE_SLAB_FREE) zone_slab_mark_evictable(slab);
 }
 
 static void zone_free_slabs_list(list_t *list) {
@@ -213,9 +231,7 @@ void zone_free(zone_t *zone, void *ptr) {
 	slab->allocated_count--;
 	if (slab->allocated_count == 0) {
 		zone_slab_remove_from_list(slab);
-		slab->state = ZONE_SLAB_FREE;
-		// FIXME : don't free
-		zone_slab_free(slab);
+		zone_slab_add_to_list(slab, ZONE_SLAB_FREE);
 	} else if (slab->state == ZONE_SLAB_FULL) {
 		// it's not full anymore
 		zone_slab_remove_from_list(slab);
@@ -223,6 +239,31 @@ void zone_free(zone_t *zone, void *ptr) {
 	}
 
 	spinlock_release_irq(&zone->lock, irq_save);
+}
+
+size_t zone_evict(size_t to_evict) {
+	mutex_acquire(&zones_list_lock);
+	size_t evicted = 0;
+	list_foreach (node, &zones_list) {
+		if (evicted >= to_evict) break;
+		zone_t *zone = container_of(node, zone_t, node);
+		while (!list_is_empty(&zone->free) && evicted < to_evict) {
+			zone_slab_t *slab = container_of(zone->free.first_node, zone_slab_t, node);
+			zone_slab_remove_from_list(slab);
+			zone_slab_free(slab);
+			evicted += zone->slab_size / PAGE_SIZE;
+		}
+	}
+	mutex_release(&zones_list_lock);
+	return evicted;
+}
+
+size_t zone_get_evictable_pages(void) {
+	return atomic_load(&zone_evictable_pages);
+}
+
+size_t zone_get_used_pages(void) {
+	return atomic_load(&zone_used_pages);
 }
 
 static void zone_free_node_debug(zone_free_node_t *node) {
@@ -254,8 +295,10 @@ void zone_debug(zone_t *zone) {
 }
 
 void zone_full_debug(void) {
+	mutex_acquire(&zones_list_lock);
 	list_foreach (node, &zones_list) {
 		zone_t *zone = container_of(node, zone_t, node);
 		zone_debug(zone);
 	}
+	mutex_release(&zones_list_lock);
 }

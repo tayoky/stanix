@@ -144,6 +144,7 @@ static int sysfs_lookup(vfs_node_t *vnode, vfs_dentry_t *dentry) {
 		child_inode = sysfs_static_entries_lookup(kernel_entries, arraylen(kernel_entries), dentry->name, inode->ptr);
 		break;
 	case INODE_ZONE_DIR:
+		mutex_acquire(&zones_list_lock);
 		foreach (node, &zones_list) {
 			zone_t *zone = container_of(node, zone_t, node);
 			if (!strcmp(zone->name, dentry->name)) {
@@ -151,6 +152,7 @@ static int sysfs_lookup(vfs_node_t *vnode, vfs_dentry_t *dentry) {
 				break;
 			}
 		}
+		mutex_release(&zones_list_lock);
 		break;
 	case INODE_RMAN_DIR:
 		foreach (node, &rmans_list) {
@@ -216,6 +218,7 @@ static int sysfs_readdir(vfs_node_t *vnode, unsigned long index, struct dirent *
 	case INODE_KERNEL_DIR:
 		return sysfs_static_entries_readdir(kernel_entries, arraylen(kernel_entries), index, dirent);
 	case INODE_ZONE_DIR:
+		mutex_acquire(&zones_list_lock);
 		foreach (node, &zones_list) {
 			if (index != 0) {
 				index--;
@@ -223,9 +226,11 @@ static int sysfs_readdir(vfs_node_t *vnode, unsigned long index, struct dirent *
 			}
 			zone_t *zone = container_of(node, zone_t, node);
 			strcpy(dirent->d_name, zone->name);
+			mutex_release(&zones_list_lock);
 			dirent->d_type = DT_REG;
 			return 0;
 		}
+		mutex_release(&zones_list_lock);
 		return -ENOENT;
 	case INODE_RMAN_DIR:
 		foreach (node, &rmans_list) {
@@ -296,14 +301,18 @@ static ssize_t sysfs_read(vfs_fd_t *fd, void *buf, off_t offset, size_t count) {
 					 "free pages count : %zu\n"
 					 "private pages count : %zu\n"
 					 "shared pages count : %zu\n"
-					 "dirty pages count : %zu\n",
+					 "dirty pages count : %zu\n"
+					 "zone pages count : %zu\n"
+					 "zone evictable pages count : %zu\n",
 				pmm_get_total_pages(),
-				pmm_get_usable_pages(),
+				pmm_get_usable_pages() - zone_get_evictable_pages(),
 				pmm_get_used_pages(),
 				pmm_get_free_pages(),
 				pmm_get_private_pages(),
 				pmm_get_shared_pages(),
-				cache_get_dirty_pages());
+				cache_get_dirty_pages(),
+				zone_get_used_pages(),
+				zone_get_evictable_pages());
 		break;
 	default:
 		return -ENOSYS;

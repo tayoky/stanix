@@ -3,6 +3,7 @@
 
 #include <kernel/attributes.h>
 #include <kernel/spinlock.h>
+#include <kernel/mutex.h>
 #include <kernel/list.h>
 #include <stddef.h>
 
@@ -80,9 +81,18 @@ ATTR_MUST_USE ATTR_MALLOC(zone_free, 2) static inline void *zone_alloc(zone_t *z
 	return zone_alloc_flags(zone, 0);
 }
 
+/**
+ * @brief try to evict unused zone pages
+ */
+size_t zone_evict(size_t to_evict);
+
+size_t zone_get_evictable_pages(void);
+size_t zone_get_used_pages(void);
+
 void zone_debug(zone_t *zone);
 void zone_full_debug(void);
 
-extern list_t zones_list;
+extern mutex_t zones_list_lock;;
+extern list_t zones_list ATTR_GUARDED_BY(&zones_list_lock);
 
 #endif
