@@ -325,6 +325,14 @@ mmu_entry_t *mmu_create_entry_and_acquire_lock(mmu_space_t PML4, uintptr_t vaddr
 	return &table[index];
 }
 
+static uintptr_t mmu_calculate_sign_extention(uintptr_t vaddr) {
+	if (vaddr & PAGING_SIGN_EXTENTION_BIT) {
+		return vaddr | PAGING_SIGN_EXTENTION_MASK;
+	} else {
+		return vaddr & ~PAGING_SIGN_EXTENTION_MASK;
+	}
+}
+
 static mmu_entry_t *mmu_get_next_entry_helper(mmu_entry_t *table, size_t level, uintptr_t from, uintptr_t *vaddr) {
 	size_t start = PAGING_LEVEL_INDEX(level, from);
 	for (size_t i = start; i < PAGING_ENTRIES_PER_LEVEL; i++) {
@@ -336,6 +344,7 @@ static mmu_entry_t *mmu_get_next_entry_helper(mmu_entry_t *table, size_t level, 
 			mmu_entry_t *entry = mmu_get_next_entry_helper(sub_table, level - 1, i == start ? from : 0, vaddr);
 			if (!entry) continue;
 			if (vaddr) *vaddr += i << PAGING_LEVEL_SHIFT(level);
+			if (vaddr && level == PAGING_LEVEL_MAX) *vaddr = mmu_calculate_sign_extention(*vaddr);
 			return entry;
 		} else {
 			if (vaddr) *vaddr = i << PAGING_LEVEL_SHIFT(level);
@@ -365,6 +374,7 @@ static mmu_entry_t *mmu_get_next_entry_and_acquire_lock_helper(mmu_entry_t *tabl
 			if (!entry) continue;
 			pmm_release_page_lock(mmu_hhdm2phys(table));
 			if (vaddr) *vaddr += i << PAGING_LEVEL_SHIFT(level);
+			if (vaddr && level == PAGING_LEVEL_MAX) *vaddr = mmu_calculate_sign_extention(*vaddr);
 			return entry;
 		} else {
 			if (vaddr) *vaddr = i << PAGING_LEVEL_SHIFT(level);

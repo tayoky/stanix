@@ -52,5 +52,6 @@ void kmem_free(void *ptr, size_t size) {
 	if (!ptr || size == 0) return;
 	size = PAGE_ALIGN_UP(size);
 	mmu_unmap_and_release_pages(mmu_get_addr_space(), (uintptr_t)ptr, size);
+	mmu_invalidate((uintptr_t)ptr, size);
 	kmem_vfree(ptr, size);
 }

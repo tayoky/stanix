@@ -34,7 +34,7 @@ static void zone_calculate_slab_size(zone_t *zone) {
 	int best_size = PAGE_SIZE * 64;
 	for (int order = 0; order < 6; order++) {
 		size_t size = PAGE_SIZE * (1U << order);
-		size_t usable_size = size - sizeof(zone_t);
+		size_t usable_size = size - sizeof(zone_slab_t);
 		size_t objects_per_zone = usable_size / zone->size;
 		if (objects_per_zone == 0) continue;
 		size_t used_size = objects_per_zone * zone->size;
@@ -53,7 +53,7 @@ static void zone_calculate_slab_size(zone_t *zone) {
 }
 
 static size_t zone_get_objects_per_slab(zone_t *zone) {
-	size_t usable_size = zone->slab_size - sizeof(zone_t);
+	size_t usable_size = zone->slab_size - sizeof(zone_slab_t);
 	return usable_size / zone->size;
 }
 
@@ -64,12 +64,12 @@ static zone_free_node_t *zone_slab_get_object_at(zone_slab_t *slab, size_t index
 static zone_slab_t *zone_new_slab(zone_t *zone, int flags) {
 	zone_slab_t *slab = kmem_alloc_aligned_flags(zone->slab_size, zone->slab_size, flags);
 	if (!zone) return NULL;
-	memset(zone, 0, sizeof(zone_t));
+	memset(slab, 0, sizeof(zone_slab_t));
 	slab->zone = zone;
 	slab->state = ZONE_SLAB_FREE;
 
 	// init the free list
-	size_t objects_count = (zone->slab_size - sizeof(zone_t)) / zone->size;
+	size_t objects_count = (zone->slab_size - sizeof(zone_slab_t)) / zone->size;
 	for (size_t i=0; i < zone_get_objects_per_slab(zone); i++) {
 		zone_free_node_t *current = zone_slab_get_object_at(slab, i);
 		if (i == objects_count - 1) {
@@ -125,14 +125,14 @@ int zone_init(zone_t *zone, size_t size, const char *name) {
 	if (size % 16 != 0) {
 		size += 16 - (size % 16);
 	}
-	if (size > PAGE_SIZE - sizeof(zone_t)) return -EINVAL;
+	if (size > PAGE_SIZE - sizeof(zone_slab_t)) return -EINVAL;
 	
 	memset(zone, 0, sizeof(zone_t));
 	zone->name = name;
 	zone->size = size;
 	zone_calculate_slab_size(zone);
 	list_append(&zones_list, &zone->node);
-	kdebugf("initialized zone slab_size=%zu name='%s'\n", zone->slab_size, name);
+	kdebugf("initialized zone slab_size=%zu name='%s'\n", zone->slab_size, zone->name);
 	return 0;
 }
 
@@ -165,7 +165,6 @@ void *zone_alloc_flags(zone_t *zone, int flags) {
 	}
 
 	zone_free_node_t *node = slab->free;
-	kdebugf("allocate node=%p node->next=%p slab=%p phys=%p zone='%s'\n", node, node->next, slab, mmu_virt2phys(slab), zone->name);
 	kassert(zone_slab_is_valid_object(slab, node));
 	slab->free = node->next;
 	slab->allocated_count++;
@@ -209,7 +208,6 @@ void zone_free(zone_t *zone, void *ptr) {
 	zone_free_node_t *node = ptr;
 	node->next = slab->free;
 	slab->free = node;
-	kdebugf("freeing  node=%p node->next=%p slab=%p phys=%p zone='%s'\n", node, node->next, slab, mmu_virt2phys(slab), zone->name);
 	kassert(!node->next || zone_slab_is_valid_object(slab, node->next));
 
 	slab->allocated_count--;
@@ -247,10 +245,12 @@ static void zone_slabs_list_debug(list_t *list, const char *name) {
 }
 
 void zone_debug(zone_t *zone) {
+	int irq_save = spinlock_acquire_irq(&zone->lock);
 	kdebugf("zone='%s' size=%zu slab_size=%zu\n", zone->name, zone->size, zone->slab_size);
 	zone_slabs_list_debug(&zone->free,    "free slabs");
 	zone_slabs_list_debug(&zone->partial, "partial slabs");
 	zone_slabs_list_debug(&zone->full,    "full slabs");
+	spinlock_release_irq(&zone->lock, irq_save);
 }
 
 void zone_full_debug(void) {
