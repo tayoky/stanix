@@ -140,7 +140,7 @@ int signal_send_siginfo_proc(process_t *proc, siginfo_t *siginfo) {
 		spinlock_release(&proc->signal_context.lock);
 	} else {
 		spinlock_release(&proc->signal_context.lock);
-		zone_free(signal_pending);
+		zone_free(&signal_pendings_zone, signal_pending);
 	}
 
 	return 0;
@@ -163,7 +163,7 @@ int signal_send_siginfo_task(task_t *thread, siginfo_t *siginfo) {
 		spinlock_release(&thread->signal_context.lock);
 	} else {
 		spinlock_release(&thread->signal_context.lock);
-		zone_free(signal_pending);
+		zone_free(&signal_pendings_zone, signal_pending);
 	}
 
 	return 0;
@@ -193,7 +193,7 @@ void signal_context_destroy(signal_context_t *signal_context) {
 	while (node) {
 		signal_pending_t *signal = container_of(node, signal_pending_t, node);
 		node = node->next;
-		zone_free(signal);
+		zone_free(&signal_pendings_zone, signal);
 	}
 	spinlock_release(&signal_context->lock);
 }
@@ -218,7 +218,7 @@ static int signal_dequeue_context(signal_context_t *signal_context, sigset_t mas
 		
 			if (siginfo) *siginfo = signal->siginfo;
 			ret = signal->siginfo.si_signo;
-			zone_free(signal);
+			zone_free(&signal_pendings_zone, signal);
 			return ret;
 		}
 

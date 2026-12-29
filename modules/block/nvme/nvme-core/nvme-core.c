@@ -18,7 +18,7 @@ static int nvme_submit_command(ioreq_t *ioreq) {
 static void nvme_free_command(ioreq_t *ioreq) {
 	nvme_command_t *nvme_command = container_of(ioreq, nvme_command_t, ioreq);
 	iobuf_destroy(&nvme_command->iobuf);
-	zone_free(nvme_command);
+	zone_free(&nvme_commands_zone, nvme_command);
 }
 
 static ioreq_ops_t nvme_command_ops = {

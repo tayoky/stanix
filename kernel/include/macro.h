@@ -16,8 +16,8 @@
 
 #define div_down(a, b) ((a) / (b))
 #define div_up(a, b) (((a) + (b) - 1) / (b))
-#define round_down(a, b) (div_down(a, b) * (b))
-#define round_up(a, b) (div_up(a, b) * (b))
+#define round_down(a, b) (div_down((uintptr_t)(a), b) * (b))
+#define round_up(a, b) (div_up((uintptr_t)(a), b) * (b))
 
 #define IS_ERR(ptr) (((uintptr_t)(ptr)) > (~0xfffUL))
 #define ERR2PTR(err) ((void *)(intptr_t)(err))

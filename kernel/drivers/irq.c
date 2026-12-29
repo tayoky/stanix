@@ -139,7 +139,7 @@ void irq_unregister_handler(irq_t *irq, void *handle) {
 	if (!irq || !handle) return;
 	irq_handler_t *irq_handler = handle;
 	list_remove(&irq->handlers, &irq_handler->node);
-	zone_free(irq_handler);
+	zone_free(&irq_handlers_zone, irq_handler);
 
 	if (list_is_empty(&irq->handlers)) {
 		// no more handlers on this irq

@@ -1,7 +1,6 @@
 #include <kernel/print.h>
 #include <kernel/string.h>
 #include <kernel/zone.h>
-#include <kernel/pmm.h>
 #include <kernel/kmem.h>
 #include <kernel/mmu.h>
 #include <kernel/config.h>
@@ -18,6 +17,10 @@ static bool zone_slab_is_valid_object(zone_slab_t *slab, void *ptr) {
 	if ((uintptr_t)ptr >= (uintptr_t)slab + zone->slab_size) return false;
 	if (((uintptr_t)ptr - (uintptr_t)slab - sizeof(zone_slab_t)) % zone->size != 0) return false;
 	return true;
+}
+
+static zone_slab_t *zone_get_slab(zone_t *zone, void *ptr) {
+	return (zone_slab_t*)round_down(ptr, zone->slab_size);
 }
 
 static void zone_calculate_slab_size(zone_t *zone) {
@@ -59,15 +62,11 @@ static zone_free_node_t *zone_slab_get_object_at(zone_slab_t *slab, size_t index
 }
 
 static zone_slab_t *zone_new_slab(zone_t *zone, int flags) {
-	zone_slab_t *slab = kmem_alloc_flags(zone->slab_size, flags);
+	zone_slab_t *slab = kmem_alloc_aligned_flags(zone->slab_size, zone->slab_size, flags);
 	if (!zone) return NULL;
 	memset(zone, 0, sizeof(zone_t));
 	slab->zone = zone;
 	slab->state = ZONE_SLAB_FREE;
-	for (size_t offset = 0; offset < zone->slab_size; offset += PAGE_SIZE) {
-		uintptr_t page = mmu_virt2phys((char*)zone + offset);
-		pmm_page_info(page)->private = zone;
-	}
 
 	// init the free list
 	size_t objects_count = (zone->slab_size - sizeof(zone_t)) / zone->size;
@@ -190,11 +189,10 @@ void *zone_alloc_flags(zone_t *zone, int flags) {
 	return node;
 }
 
-void zone_free(void *ptr) {
+void zone_free(zone_t *zone, void *ptr) {
 	if (!ptr) return;
-	uintptr_t page = PAGE_ALIGN_DOWN(mmu_virt2phys(ptr));
-	zone_slab_t *slab = pmm_page_info(page)->private;
-	zone_t *zone = slab->zone;
+	zone_slab_t *slab = zone_get_slab(zone, ptr);
+	kassert(slab->zone == zone);
 	kassert(zone_slab_is_valid_object(slab, ptr));
 
 	if (zone->destructor) {

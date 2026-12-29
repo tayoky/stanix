@@ -12,7 +12,7 @@
 #include <kernel/vfs.h>
 #include <errno.h>
 
-static zone_t sysfs_inodes_cache;
+static zone_t sysfs_inodes_zone;
 static vfs_inode_ops_t sysfs_inode_ops;
 static vfs_fd_ops_t sysfs_fd_ops;
 
@@ -61,7 +61,7 @@ static static_entry_t kernel_entries[] = {
 };
 
 static sysfs_inode_t *sysfs_new_inode(int type, void *ptr, mode_t mode) {
-	sysfs_inode_t *inode = zone_alloc(&sysfs_inodes_cache);
+	sysfs_inode_t *inode = zone_alloc(&sysfs_inodes_zone);
 	if (!inode) return NULL;
 	memset(inode, 0, sizeof(sysfs_inode_t));
 	inode->vnode.ref_count = 1;
@@ -251,7 +251,7 @@ static int sysfs_open(vfs_fd_t *fd) {
 
 static void sysfs_cleanup(vfs_node_t *vnode) {
 	sysfs_inode_t *inode = container_of(vnode, sysfs_inode_t, vnode);
-	zone_free(inode);
+	zone_free(&sysfs_inodes_zone, inode);
 }
 
 static ssize_t sysfs_read(vfs_fd_t *fd, void *buf, off_t offset, size_t count) {
@@ -351,7 +351,7 @@ static vfs_filesystem_t sysfs_filesystem = {
 
 void init_sysfs(void) {
 	kstatusf("init sysfs ...");
-	zone_init(&sysfs_inodes_cache, sizeof(sysfs_inode_t), "sysfs-nodes");
+	zone_init(&sysfs_inodes_zone, sizeof(sysfs_inode_t), "sysfs-nodes");
 	vfs_register_fs(&sysfs_filesystem);
 	kok();
 }

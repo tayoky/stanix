@@ -72,7 +72,7 @@ static void rtc_destroy(device_t *device) {
 
 static void rtc_cleanup(device_t *device) {
 	rtc_device_t *rtc_device = container_of(device, rtc_device_t, device);
-	zone_free(rtc_device);
+	zone_free(&rtc_devices_zone, rtc_device);
 }
 
 rtc_device_t *rtc_device_allocate(void) {

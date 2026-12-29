@@ -95,7 +95,7 @@ void sleep_remove_from_queue(sleep_queue_t *queue) {
 		if (node->task != get_current_task()) continue;
 		list_remove(&queue->waiters, &node->node);
 		spinlock_release_irq(&queue->lock, irq_save);
-		zone_free(node);
+		zone_free(&sleep_nodes_zone, node);
 		return;
 	}
 	spinlock_release_irq(&queue->lock, irq_save);
@@ -132,7 +132,7 @@ void wakeup_queue(sleep_queue_t *queue, size_t count) {
 		current = current->next;
 		list_remove(&queue->waiters, &node->node);
 		unblock_task(node->task);
-		zone_free(node);
+		zone_free(&sleep_nodes_zone, node);
 
 		if (count) {
 			if (--count == 0)break;

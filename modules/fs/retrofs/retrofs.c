@@ -220,7 +220,7 @@ static void retrofs_cleanup(vfs_node_t *vnode) {
 	if (S_ISREG(inode->vnode.mode)) {
 		free_cache(inode->cache);
 	}
-	zone_free(inode);
+	zone_free(&retrofs_inodes_zone, inode);
 }
 
 static vfs_inode_ops_t retrofs_inode_ops = {

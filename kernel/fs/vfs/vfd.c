@@ -4,7 +4,7 @@
 #include <kernel/vfs.h>
 #include <kernel/vmm.h>
 
-static zone_t fd_zone;
+static zone_t vfs_fds_zone;
 
 static int fd_constructor(zone_t *cache, void *data) {
 	(void)cache;
@@ -15,8 +15,8 @@ static int fd_constructor(zone_t *cache, void *data) {
 }
 
 void init_vfs_fd(void) {
-	zone_init(&fd_zone, sizeof(vfs_fd_t), "vfs-file-descriptors");
-	fd_zone.constructor = fd_constructor;
+	zone_init(&vfs_fds_zone, sizeof(vfs_fd_t), "vfs-file-descriptors");
+	vfs_fds_zone.constructor = fd_constructor;
 }
 
 ssize_t vfs_read(vfs_fd_t *fd, void *buffer, uint64_t offset, size_t count) {
@@ -98,7 +98,7 @@ vfs_fd_t *vfs_open_at(vfs_dentry_t *at, const char *path, long flags, ...) {
 }
 
 vfs_fd_t *vfs_fd_alloc(void) {
-	return zone_alloc(&fd_zone);
+	return zone_alloc(&vfs_fds_zone);
 }
 
 vfs_fd_t *vfs_open_node(vfs_node_t *node, vfs_dentry_t *dentry, long flags) {
@@ -151,7 +151,7 @@ vfs_fd_t *vfs_open_node(vfs_node_t *node, vfs_dentry_t *dentry, long flags) {
 		if (ret < 0) {
 error:
 			vfs_node_release(fd->inode);
-			zone_free(fd);
+			zone_free(&vfs_fds_zone, fd);
 			return ERR2PTR(ret);
 		}
 	}
@@ -185,5 +185,5 @@ void vfs_close(vfs_fd_t *fd) {
 	vfs_node_release(fd->inode);
 	vfs_dentry_release(fd->dentry);
 
-	zone_free(fd);
+	zone_free(&vfs_fds_zone, fd);
 }

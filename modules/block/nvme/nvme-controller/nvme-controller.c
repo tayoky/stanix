@@ -343,7 +343,7 @@ free_completion_qpair:
 free_submission_qpair:
 			nvme_qpair_free_queue(qpair, &qpair->submission, sizeof(nvme_submission_entry_t));
 free_qpair:
-			zone_free(qpair);
+			zone_free(&nvme_qpairs_zone, qpair);
 			return NULL;
 		}
 	}
@@ -378,7 +378,7 @@ static void nvme_controller_free_qpair(nvme_controller_t *controller, nvme_qpair
 	}
 	nvme_qpair_free_queue(qpair, &qpair->submission, sizeof(nvme_submission_entry_t));
 	nvme_qpair_free_queue(qpair, &qpair->completion, sizeof(nvme_completion_entry_t));
-	zone_free(qpair);
+	zone_free(&nvme_qpairs_zone, qpair);
 }
 
 static int nvme_controller_wait_ready(nvme_controller_t *controller, int wanted) {

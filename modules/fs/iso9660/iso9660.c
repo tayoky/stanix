@@ -366,7 +366,7 @@ static void iso9660_cleanup(vfs_node_t *vnode) {
 		kfree(inode->link);
 	}
 
-	zone_free(inode);
+	zone_free(&iso9660_inodes_zone, inode);
 }
 
 static vfs_inode_ops_t iso9660_inode_ops = {
@@ -478,7 +478,7 @@ static int iso9660_mount(vfs_fd_t *source, const char *target, unsigned long fla
 		if (ret < 0) {
 error:
 			kfree(iso9660_superblock);
-			zone_free(root);
+			zone_free(&iso9660_inodes_zone, root);
 			return ret;
 		}
 		if (ret < (ssize_t)sizeof(volume_descriptor)) {

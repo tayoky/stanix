@@ -23,7 +23,7 @@ void cred_release(cred_t *cred) {
 		return;
 	}
 	cred_groups_release(cred->groups);
-	zone_free(cred);
+	zone_free(&creds_zone, cred);
 }
 
 cred_t *cred_new(void) {

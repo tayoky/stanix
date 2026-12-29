@@ -92,6 +92,7 @@ static inline resource_t *resource_allocate_data(struct devnode *devnode, void *
 }
 
 resource_desc_t *resource_desc_allocate(resource_request_t *request, int rid);
+void resource_desc_free(resource_desc_t *desc);
 
 /**
  * @brief get the virtual address of a resource

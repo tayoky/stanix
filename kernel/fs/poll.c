@@ -22,7 +22,7 @@ void poll_fini(poll_t *poll) {
         current = current->next;
 
         list_remove(&poll->events, &event->node);
-        zone_free(event);
+        zone_free(&poll_events_zone, event);
     }
 }
 
@@ -71,7 +71,9 @@ int poll_wait(poll_t *poll, struct timespec *timeout) {
 }
 
 int poll_add(poll_t *poll, vfs_fd_t *fd, short events) {
+	// FIXME : should we consume the ref on error??
     poll_event_t *event = zone_alloc(&poll_events_zone);
+	if (!event) return -ENOMEM;
     event->revents = 0;
     event->events = events;
     event->fd = fd;

@@ -94,7 +94,7 @@ void vfs_dentry_release(vfs_dentry_t *dentry) {
 				rculist_release_write(&parent->children);
 			}
 			dentry->parent = NULL;
-			zone_free(dentry);
+			zone_free(&dentries_zone, dentry);
 			dentry = parent;
 			continue;
 		}

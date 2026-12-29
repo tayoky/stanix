@@ -1131,7 +1131,7 @@ static void fat_cleanup(vfs_node_t *vnode) {
 		fat_free_clusters(fat_superblock, inode);
 	}
 
-	zone_free(inode);
+	zone_free(&fat_inodes_zone, inode);
 }
 
 static vfs_inode_ops_t fat_inode_ops = {

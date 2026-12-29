@@ -10,8 +10,8 @@
 #include <kernel/tmpfs.h>
 #include <errno.h>
 
-static zone_t tmpfs_inode_zone;
-static zone_t tmpfs_entry_zone;
+static zone_t tmpfs_inodes_zone;
+static zone_t tmpfs_entries_zone;
 static vfs_inode_ops_t tmpfs_inode_ops;
 
 #define INODE_NUMBER(inode) ((ino_t)((uintptr_t)inode) - (uintptr_t)mmu_phys2virt(0))
@@ -30,7 +30,7 @@ static cache_ops_t tmpfs_cache_ops = {
 };
 
 static tmpfs_inode_t *new_inode(vfs_superblock_t *superblock, mode_t mode) {
-	tmpfs_inode_t *inode = zone_alloc(&tmpfs_inode_zone);
+	tmpfs_inode_t *inode = zone_alloc(&tmpfs_inodes_zone);
 	memset(inode, 0, sizeof(tmpfs_inode_t));
 	vfs_init_created_node(&inode->vnode);
 	inode->vnode.superblock = superblock;
@@ -55,7 +55,7 @@ static int tmpfs_add_entry(tmpfs_inode_t *dir, tmpfs_inode_t *child, vfs_dentry_
 	// create new entry
 	vfs_node_inc_nlink(&child->vnode);
 	vfs_node_ref(&child->vnode);
-	tmpfs_dirent_t *entry = zone_alloc(&tmpfs_entry_zone);
+	tmpfs_dirent_t *entry = zone_alloc(&tmpfs_entries_zone);
 	strcpy(entry->name, dentry->name);
 	entry->inode = child;
 	list_append(&dir->directory.entries, &entry->node);
@@ -77,7 +77,7 @@ static void tmpfs_remove_entry(tmpfs_inode_t *dir, tmpfs_dirent_t *entry) {
 	list_remove(&dir->directory.entries, &entry->node);
 	vfs_node_dec_nlink(&entry->inode->vnode);
 	vfs_node_release(&entry->inode->vnode);
-	zone_free(entry);
+	zone_free(&tmpfs_entries_zone, entry);
 }
 
 static int tmpfs_mount(vfs_fd_t *source, const char *target, unsigned long flags, const void *data, vfs_superblock_t **superblock_out) {
@@ -97,8 +97,8 @@ static vfs_filesystem_t tmpfs = {
 
 void init_tmpfs() {
 	kstatusf("init tmpfs... ");
-	zone_init(&tmpfs_inode_zone, sizeof(tmpfs_inode_t), "tmpfs-inodes");
-	zone_init(&tmpfs_entry_zone, sizeof(tmpfs_dirent_t), "tmpfs-entries");
+	zone_init(&tmpfs_inodes_zone, sizeof(tmpfs_inode_t), "tmpfs-inodes");
+	zone_init(&tmpfs_entries_zone, sizeof(tmpfs_dirent_t), "tmpfs-entries");
 	vfs_register_fs(&tmpfs);
 	kok();
 }
@@ -250,7 +250,7 @@ static void tmpfs_cleanup(vfs_node_t *vnode) {
 		kfree(inode->link.buffer);
 		break;
 	}
-	zone_free(inode);
+	zone_free(&tmpfs_inodes_zone, inode);
 }
 
 static int tmpfs_mknod(vfs_node_t *vnode, vfs_dentry_t *dentry, mode_t mode, dev_t dev) {

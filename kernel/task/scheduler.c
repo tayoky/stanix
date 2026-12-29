@@ -222,7 +222,7 @@ task_t *task_new(process_t *proc, void (*func)(void *arg), void *arg) {
 	// setup a new kernel stack
 	task->kernel_stack = (uintptr_t)kmalloc(KERNEL_STACK_SIZE);
 	if (!task->kernel_stack) {
-		zone_free(task);
+		zone_free(&tasks_zone, task);
 		return NULL;
 	}
 
@@ -479,5 +479,5 @@ void task_release(task_t *task) {
 		return;
 	}
 	signal_context_destroy(&task->signal_context);
-	zone_free(task);
+	zone_free(&tasks_zone, task);
 }

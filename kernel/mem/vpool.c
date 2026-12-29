@@ -45,7 +45,7 @@ static void vpool_seg_free(vpool_seg_t *seg) {
 	if (seg >= vpool_segs_bootstrap && seg <= &vpool_segs_bootstrap[VPOOL_BOOTSTRAP_SEGS_COUNT - 1]) {
 		return;
 	}
-	zone_free(seg);
+	zone_free(&vpool_segs_zone, seg);
 }
 
 static void vpool_inc_reserved_segs_pool(size_t inc) {

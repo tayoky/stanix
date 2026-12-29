@@ -127,7 +127,7 @@ int socket_queue_recived_packet(socket_t *socket, void *data, size_t size) {
 		ret = -EFAULT;
 		kfree(packet->data);
 free_packet:
-		zone_free(packet);
+		zone_free(&socket_packets_zone, packet);
 		return ret;
 	}
 
@@ -179,7 +179,7 @@ ssize_t socket_dequeue_recived_packet(socket_t *socket, void *buf, size_t size, 
 			// whole packet is read
 			list_remove(&socket->recived, &packet->node);
 			kfree(packet->data);
-			zone_free(packet);
+			zone_free(&socket_packets_zone, packet);
 		}
 		if (keep_bounds) break;
 	}
@@ -212,7 +212,7 @@ void *socket_dequeue_connection(socket_t *socket) {
 	list_remove(&socket->recived, &packet->node);
 
 	void *data = packet->data;
-	zone_free(packet);
+	zone_free(&socket_packets_zone, packet);
 	return data;
 }
 

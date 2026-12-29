@@ -56,7 +56,7 @@ static void block_read_pages_callback(ioreq_t *ioreq, void *data) {
 	block_batch_set_ret(batch, ioreq->ret);
 	if (atomic_fetch_add(&batch->finished_requests_count, 1) + 1 == batch->requests_count) {
 		cache_read_terminate(&block_device->cache, &batch->pages_batch, batch->ret);
-		zone_free(batch);
+		zone_free(&block_batches_zone, batch);
 	}
 }
 
@@ -137,7 +137,7 @@ static int block_read_pages(cache_t *cache, pages_batch_t *pages_batch) {
 			for (size_t i=0; i<batch->requests_count; i++) {
 				ioreq_release(&requests[i]->ioreq);
 			}
-			zone_free(batch);
+			zone_free(&block_batches_zone, batch);
 			return -ENOMEM;
 		}
 		requests[batch->requests_count++] = request;
@@ -355,7 +355,7 @@ static void block_cleanup_request(ioreq_t *ioreq) {
 	block_request_t *request = container_of(ioreq, block_request_t, ioreq);
 	iobuf_destroy(&request->iobuf);
 	block_device_release(request->block_device);
-	zone_free(request);
+	zone_free(&block_requests_zone, request);
 }
 
 static ioreq_ops_t block_request_ops = {
@@ -393,7 +393,7 @@ static void block_cleanup(device_t *device) {
 		block_device->ops->cleanup(block_device);
 	}
 	free_cache(&block_device->cache);
-	zone_free(block_device);
+	zone_free(&block_devices_zone, block_device);
 }
 
 block_device_t *block_device_allocate(void) {
@@ -433,7 +433,7 @@ static void block_partition_destroy(device_t *device) {
 static void block_partition_cleanup(device_t *device) {
 	block_partition_t *partition = container_of(device, block_partition_t, device);
 	block_device_release(partition->block_device);
-	zone_free(partition);
+	zone_free(&block_partitions_zone, partition);
 }
 
 static ssize_t block_partition_read(vfs_fd_t *fd, void *buffer, off_t offset, size_t count) {

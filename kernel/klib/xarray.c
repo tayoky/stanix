@@ -58,7 +58,7 @@ static void xarray_entry_destroy(uintptr_t entry) {
 		// so nobody can access it and there are no risk of race condtions
 		xarray_entry_destroy((uintptr_t)node->entries[i]);
 	}
-	zone_free(node);
+	zone_free(&xarray_nodes_zone, node);
 }
 
 void xarray_destroy(xarray_t *xarray) {

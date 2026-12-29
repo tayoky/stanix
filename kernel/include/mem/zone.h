@@ -56,10 +56,27 @@ int zone_init(zone_t *zone, size_t size, const char *name);
  */
 void zone_destroy(zone_t *zone);
 
-void zone_free(void *ptr);
-ATTR_MUST_USE ATTR_MALLOC(zone_free, 1) void *zone_alloc_flags(zone_t *zone, int flags);
+/**
+ * @brief free an object preciously allocated with \ref zone_alloc_flags or \ref zone_alloc
+ * @param zone the zone the object comes from
+ * @param ptr the object to free
+ */
+void zone_free(zone_t *zone, void *ptr);
 
-ATTR_MUST_USE ATTR_MALLOC(zone_free, 1) static inline void *zone_alloc(zone_t *zone){
+/**
+ * @brief allocate an object from a zone
+ * @param zone the zone to allocate object from
+ * @param flags allocation flags to allocate with
+ * @return a pointer to the object on success or NULL on error
+ */
+ATTR_MUST_USE ATTR_MALLOC(zone_free, 2) void *zone_alloc_flags(zone_t *zone, int flags);
+
+/**
+ * @brief allocate an object from a zone
+ * @param zone the zone to allocate object from
+ * @return a pointer to the object on success or NULL on error
+ */
+ATTR_MUST_USE ATTR_MALLOC(zone_free, 2) static inline void *zone_alloc(zone_t *zone){
 	return zone_alloc_flags(zone, 0);
 }
 

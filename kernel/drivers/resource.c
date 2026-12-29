@@ -33,7 +33,7 @@ resource_t *resource_allocate(devnode_t *devnode, size_t start, size_t size, int
 
 void resource_free(devnode_t *devnode, resource_t *resource) {
 	bus_detach_resource(devnode, resource);
-	zone_free(resource);
+	zone_free(&resources_zone, resource);
 }
 
 irq_t *resource_get_irq(resource_t *resource, size_t index) {
@@ -62,6 +62,10 @@ resource_desc_t *resource_desc_allocate(resource_request_t *request, int rid) {
 	}
 	resource_desc->rid = rid;
 	return resource_desc;
+}
+
+void resource_desc_free(resource_desc_t *desc) {
+	zone_free(&resource_descs_zone, desc);
 }
 
 static rman_seg_t *rman_allocate_seg(size_t start, size_t size) {
@@ -109,7 +113,7 @@ void rman_destroy(rman_t *rman) {
 		kassert(!rman_seg_is_allocated(seg));
 
 		list_remove(&rman->segs, &seg->node);
-		zone_free(seg);
+		zone_free(&rman_segs_zone, seg);
 	}
 }
 
@@ -121,7 +125,7 @@ static void rman_merge(rman_t *rman, rman_seg_t *seg) {
 			list_remove(&rman->segs, &prev_seg->node);
 			seg->start = prev_seg->start;
 			seg->size += prev_seg->size;
-			zone_free(prev_seg);
+			zone_free(&rman_segs_zone, prev_seg);
 		}
 	}
 
@@ -131,7 +135,7 @@ static void rman_merge(rman_t *rman, rman_seg_t *seg) {
 		if (seg->start + seg->size == next_seg->start && !rman_seg_is_allocated(next_seg)) {
 			list_remove(&rman->segs, &next_seg->node);
 			seg->size += next_seg->size;
-			zone_free(next_seg);
+			zone_free(&rman_segs_zone, next_seg);
 		}
 	}
 }

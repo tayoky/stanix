@@ -101,7 +101,7 @@ devnode_t *bus_attach_child(devnode_t *bus, devnode_t *child, const char *name, 
 			list_remove(&devnodes, &child->list_node);
 			child->parent = NULL;
 			mutex_release(&child->mutex);
-			if (is_allocated) zone_free(child);
+			if (is_allocated) zone_free(&devnodes_zone, child);
 			return NULL;
 		}
 		child->unit = unit;
@@ -124,7 +124,7 @@ static void device_free_resource_descs(devnode_t *device) {
 		resource_desc_t *desc = container_of(node, resource_desc_t, node);
 		node = node->next;
 		bus_detach_resource_desc(device, desc);
-		zone_free(desc);
+		resource_desc_free(desc);
 	}
 }
 
@@ -148,7 +148,9 @@ int bus_delete_child(devnode_t *bus, devnode_t *child) {
 	devclass_free_unit(child->devclass, child);
 	list_remove(&devnodes, &child->list_node);
 	list_remove(&bus->children, &child->node);
-	zone_free(child);
+
+	// FIXME : could be allocated by another system
+	zone_free(&devnodes_zone, child);
 	return 0;
 }
 

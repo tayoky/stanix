@@ -40,7 +40,7 @@ static int ata_submit_command(ioreq_t *ioreq) {
 static void ata_free_command(ioreq_t *ioreq) {
 	ata_command_t *ata_command = container_of(ioreq, ata_command_t, ioreq);
 	iobuf_destroy(&ata_command->iobuf);
-	zone_free(ata_command);
+	zone_free(&ata_commands_zone, ata_command);
 }
 
 static ioreq_ops_t ata_command_ops = {

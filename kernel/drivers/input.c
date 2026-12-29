@@ -163,7 +163,7 @@ static void input_device_cleanup(device_t *device) {
 	if (input_device->ops && input_device->ops->cleanup) {
 		input_device->ops->cleanup(input_device);
 	}
-	zone_free(input_device);
+	zone_free(&input_devices_zone, input_device);
 }
 
 static vfs_fd_ops_t input_ops = {

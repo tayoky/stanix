@@ -13,12 +13,23 @@
 void kmem_vfree(void *ptr, size_t size);
 
 /**
+ * @param allocate aligned non backed virtual memory
+ * @param size the amount of virtual memory to allocate
+ * @param align the required aligment
+ * @param flags allocations flags to allocate with
+ * @return a pointer to the virtual memory on success or NULL
+ */
+ATTR_MUST_USE ATTR_MALLOC(kmem_vfree, 1) ATTR_ALLOC_SIZE(1) void *kmem_valloc_aligned_flags(size_t size, size_t align, int flags);
+
+/**
  * @param allocate non backed virtual memory
  * @param size the amount of virtual memory to allocate
  * @param flags allocations flags to allocate with
  * @return a pointer to the virtual memory on success or NULL
  */
-ATTR_MUST_USE ATTR_MALLOC(kmem_vfree, 1) ATTR_ALLOC_SIZE(1) void *kmem_valloc_flags(size_t size, int flags);
+ATTR_MUST_USE ATTR_MALLOC(kmem_vfree, 1) ATTR_ALLOC_SIZE(1) static inline void *kmem_valloc_flags(size_t size, int flags) {
+	return kmem_valloc_aligned_flags(size, 0, flags);
+}
 
 /**
  * @param allocate non backed virtual memory
@@ -37,12 +48,23 @@ ATTR_MUST_USE ATTR_MALLOC(kmem_vfree, 1) ATTR_ALLOC_SIZE(1) static inline void *
 void kmem_free(void *ptr, size_t size);
 
 /**
+ * @param allocate aligned backed virtual memory
+ * @param size the amount of memory to allocate
+ * @param align the required aligment
+ * @param flags allocations flags to allocate with
+ * @return a pointer to the memory on success or NULL
+ */
+ATTR_MUST_USE ATTR_MALLOC(kmem_free, 1) ATTR_ALLOC_SIZE(1) void *kmem_alloc_aligned_flags(size_t size, size_t align, int flags);
+
+/**
  * @param allocate backed virtual memory
  * @param size the amount of memory to allocate
  * @param flags allocations flags to allocate with
  * @return a pointer to the memory on success or NULL
  */
-ATTR_MUST_USE ATTR_MALLOC(kmem_free, 1) ATTR_ALLOC_SIZE(1) void *kmem_alloc_flags(size_t size, int flags);
+ATTR_MUST_USE ATTR_MALLOC(kmem_free, 1) ATTR_ALLOC_SIZE(1) static inline void *kmem_alloc_flags(size_t size, int flags) {
+	return kmem_alloc_aligned_flags(size, 0, flags);
+}
 
 /**
  * @param allocate backed virtual memory

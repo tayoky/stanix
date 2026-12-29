@@ -17,9 +17,13 @@ void init_kmem(void) {
 // GCC's analyser completely freaks out on this function
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wanalyzer-malloc-leak"
-void *kmem_valloc_flags(size_t size, int flags) {
+void *kmem_valloc_aligned_flags(size_t size, size_t align, int flags) {
 	if (size == 0) return NULL;
-	uintptr_t ptr = vpool_alloc(&kmem_vpool, PAGE_ALIGN_UP(size), ALLOC_FLAG_BEST_FIT | (flags & ~ALLOC_FLAG_FITS));
+	kassert(align % PAGE_SIZE == 0);
+	vpool_alloc_spec_t spec = {
+		.alignment = align,
+	};
+	uintptr_t ptr = vpool_alloc_spec(&kmem_vpool, PAGE_ALIGN_UP(size), &spec, ALLOC_FLAG_BEST_FIT | (flags & ~ALLOC_FLAG_FITS));
 	if (ptr == VPOOL_ALLOC_FAILED) return NULL;
 	return (void*)ptr;
 }
@@ -29,10 +33,9 @@ void kmem_vfree(void *ptr, size_t size) {
 	if (!ptr || size == 0) return;
 	vpool_free(&kmem_vpool, (uintptr_t)ptr, PAGE_ALIGN_UP(size));
 }
-
-void *kmem_alloc_flags(size_t size, int flags) {
+void *kmem_alloc_aligned_flags(size_t size, size_t align, int flags) {
 	size = PAGE_ALIGN_UP(size);
-	void *ptr = kmem_valloc_flags(size, flags);
+	void *ptr = kmem_valloc_aligned_flags(size, align, flags);
 	if (!ptr) return NULL;
 
 	if (mmu_allocate_and_map_pages(mmu_get_addr_space(), (uintptr_t)ptr, size, KMEM_DATA_MMU_FLAGS) < 0) {

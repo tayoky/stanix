@@ -133,7 +133,8 @@ vfs_fd_t *device_open(device_t *device, long flags) {
 	fd->private = device_ref(device);
 	if (fd->ops->open) {
 		if (fd->ops->open(fd) < 0) {
-			zone_free(fd);
+			fd->ops = NULL;
+			vfs_close(fd);
 			return NULL;
 		}
 	}

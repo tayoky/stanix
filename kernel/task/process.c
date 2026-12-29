@@ -23,7 +23,7 @@ void session_release(session_t *session) {
 	if (ref_count_dec(&session->ref_count) > 1) {
 		return;
 	}
-	zone_free(session);
+	zone_free(&sessions_zone, session);
 }
 
 int session_create(process_t *leader) {
@@ -34,7 +34,7 @@ int session_create(process_t *leader) {
 	session->sid    = leader->pid;
 	process_group_t *group = process_group_create(leader->pid);
 	if (!group) {
-		zone_free(session);
+		zone_free(&sessions_zone, session);
 		return -ENOMEM;
 	}
 	process_group_set_session(group, session);
@@ -82,7 +82,7 @@ void process_group_release(process_group_t *group) {
 	rculist_remove(&group->session->groups, &group->node);
 	session_release(group->session);
 	xarray_clear(&groups, group->pgid);
-	zone_free(group);
+	zone_free(&process_groups_zone, group);
 }
 
 int proc_set_group(process_t *proc, process_group_t *group) {
@@ -134,7 +134,7 @@ void proc_release(process_t *proc) {
 
 	signal_context_destroy(&proc->signal_context);
 	kfree(proc->cmdline);
-	zone_free(proc);
+	zone_free(&procs_zone, proc);
 }
 
 process_t *proc_allocate(void) {
@@ -151,7 +151,7 @@ process_t *proc_new(void (*func)(void *arg), void *arg) {
 
 	proc->main_thread = task_new(proc, func, arg);
 	if (!proc->main_thread) {
-		zone_free(proc);
+		zone_free(&procs_zone, proc);
 		return NULL;
 	}
 	

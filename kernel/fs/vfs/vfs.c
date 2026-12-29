@@ -216,7 +216,7 @@ int vfs_unmount_at(vfs_dentry_t *at, const char *path) {
 	vfs_dentry_release(root_dentry);
 	vfs_dentry_release(mount_point->root);
 	vfs_dentry_release(mount_point->shadow);
-	zone_free(mount_point);
+	zone_free(&mount_points_zone, mount_point);
 	vfs_superblock_release(superblock);
 
 	return 0;

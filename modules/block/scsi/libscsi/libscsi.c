@@ -18,7 +18,7 @@ static int scsi_submit_command(ioreq_t *ioreq) {
 static void scsi_free_command(ioreq_t *ioreq) {
 	scsi_command_t *scsi_command = container_of(ioreq, scsi_command_t, ioreq);
 	iobuf_destroy(&scsi_command->iobuf);
-	zone_free(scsi_command);
+	zone_free(&scsi_commands_zone, scsi_command);
 }
 
 static ioreq_ops_t scsi_command_ops = {
