@@ -1,6 +1,6 @@
 #include <kernel/vpool.h>
 #include <kernel/atomic.h>
-#include <kernel/slab.h>
+#include <kernel/zone.h>
 #include <stdbool.h>
 #include <errno.h>
 
@@ -11,7 +11,7 @@
 #define VPOOL_MAX_SEGS_PER_ALLOC 2
 
 static bool vpool_initialized = false;
-static slab_cache_t vpool_segs_slab;
+static zone_t vpool_segs_zone;
 static spinlock_t vpool_reserved_segs_lock;
 static vpool_seg_t vpool_segs_bootstrap[VPOOL_BOOTSTRAP_SEGS_COUNT];
 static size_t vpool_segs_bootstrap_index ATTR_GUARDED_BY(&vpool_reserved_segs_lock);
@@ -22,7 +22,7 @@ static ATOMIC(size_t) vpool_reserved_segs_wanted = VPOOL_RESERVED_SEGS_MIN;
 static vpool_seg_t *vpool_seg_alloc(void) {
 	spinlock_acquire(&vpool_reserved_segs_lock);
 	if (vpool_segs_bootstrap_index < VPOOL_BOOTSTRAP_SEGS_COUNT) {
-		// during bootstrap the slab allocator isn't ready
+		// during bootstrap the zone allocator isn't ready
 		// so we use a statically allocated pool
 		vpool_seg_t *seg = &vpool_segs_bootstrap[vpool_segs_bootstrap_index++];
 		spinlock_release(&vpool_reserved_segs_lock);
@@ -45,7 +45,7 @@ static void vpool_seg_free(vpool_seg_t *seg) {
 	if (seg >= vpool_segs_bootstrap && seg <= &vpool_segs_bootstrap[VPOOL_BOOTSTRAP_SEGS_COUNT - 1]) {
 		return;
 	}
-	slab_free(seg);
+	zone_free(seg);
 }
 
 static void vpool_inc_reserved_segs_pool(size_t inc) {
@@ -71,8 +71,8 @@ static void vpool_fill_reserved_segs_pool(int flags) {
 	while (vpool_reserved_segs_count < wanted_segs) {
 		spinlock_release(&vpool_reserved_segs_lock);
 		// allocate with ALLOC_FLAG_RESERVE
-		// to break the infinite loop between the slab and kmem(vpool)
-		vpool_seg_t *seg = slab_alloc_flags(&vpool_segs_slab, flags | ALLOC_FLAG_RESERVE);
+		// to break the infinite loop between the zone and kmem(vpool)
+		vpool_seg_t *seg = zone_alloc_flags(&vpool_segs_zone, flags | ALLOC_FLAG_RESERVE);
 		// FIXME : make this fatal
 		if (!seg) return;
 		spinlock_acquire(&vpool_reserved_segs_lock);
@@ -466,7 +466,7 @@ void vpool_debug(vpool_t *vpool) {
 }
 
 void init_vpool(void) {
-	slab_init(&vpool_segs_slab, sizeof(vpool_seg_t), "vpool-segs");
+	zone_init(&vpool_segs_zone, sizeof(vpool_seg_t), "vpool-segs");
 	vpool_initialized = true;
 	vpool_fill_reserved_segs_pool(0);
 }

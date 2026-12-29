@@ -1,7 +1,7 @@
 #include <kernel/arch.h>
 #include <kernel/print.h>
 #include <kernel/kheap.h>
-#include <kernel/slab.h>
+#include <kernel/zone.h>
 #include <kernel/irq.h>
 #include <kernel/bus.h>
 

@@ -1,19 +1,19 @@
 #include <kernel/process.h>
-#include <kernel/slab.h>
+#include <kernel/zone.h>
 #include <kernel/tty.h>
 #include <kernel/xarray.h>
 #include <abi/wait.h>
 
-static slab_cache_t sessions_slab;
-static slab_cache_t process_groups_slab;
-static slab_cache_t procs_slab;
+static zone_t sessions_zone;
+static zone_t process_groups_zone;
+static zone_t procs_zone;
 static xarray_t groups;
 xarray_t procs;
 
 void init_proc(void) {
-	slab_init(&sessions_slab, sizeof(session_t), "sessions");
-	slab_init(&process_groups_slab, sizeof(process_group_t), "process-groups");
-	slab_init(&procs_slab, sizeof(process_t), "processes");
+	zone_init(&sessions_zone, sizeof(session_t), "sessions");
+	zone_init(&process_groups_zone, sizeof(process_group_t), "process-groups");
+	zone_init(&procs_zone, sizeof(process_t), "processes");
 	xarray_init(&procs);
 	xarray_init(&groups);
 }
@@ -23,18 +23,18 @@ void session_release(session_t *session) {
 	if (ref_count_dec(&session->ref_count) > 1) {
 		return;
 	}
-	slab_free(session);
+	zone_free(session);
 }
 
 int session_create(process_t *leader) {
-	session_t *session = slab_alloc(&sessions_slab);
+	session_t *session = zone_alloc(&sessions_zone);
 	if (!session) return -ENOMEM;
 	memset(session, 0, sizeof(session_t));
 	session->leader = leader;
 	session->sid    = leader->pid;
 	process_group_t *group = process_group_create(leader->pid);
 	if (!group) {
-		slab_free(session);
+		zone_free(session);
 		return -ENOMEM;
 	}
 	process_group_set_session(group, session);
@@ -60,7 +60,7 @@ process_group_t *process_group_from_pgid(pid_t pgid) {
 
 process_group_t *process_group_create(pid_t pgid) {
 	// we need to create a group
-	process_group_t *group = slab_alloc(&process_groups_slab);
+	process_group_t *group = zone_alloc(&process_groups_zone);
 	if (!group) return NULL;
 	memset(group, 0, sizeof(process_group_t));
 	group->ref_count = 1;
@@ -82,7 +82,7 @@ void process_group_release(process_group_t *group) {
 	rculist_remove(&group->session->groups, &group->node);
 	session_release(group->session);
 	xarray_clear(&groups, group->pgid);
-	slab_free(group);
+	zone_free(group);
 }
 
 int proc_set_group(process_t *proc, process_group_t *group) {
@@ -134,11 +134,11 @@ void proc_release(process_t *proc) {
 
 	signal_context_destroy(&proc->signal_context);
 	kfree(proc->cmdline);
-	slab_free(proc);
+	zone_free(proc);
 }
 
 process_t *proc_allocate(void) {
-	process_t *proc = slab_alloc(&procs_slab);
+	process_t *proc = zone_alloc(&procs_zone);
 	if (!proc) return NULL;
 	memset(proc, 0, sizeof(process_t));
 	return proc;
@@ -151,7 +151,7 @@ process_t *proc_new(void (*func)(void *arg), void *arg) {
 
 	proc->main_thread = task_new(proc, func, arg);
 	if (!proc->main_thread) {
-		slab_free(proc);
+		zone_free(proc);
 		return NULL;
 	}
 	

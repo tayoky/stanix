@@ -1,6 +1,6 @@
 #include <kernel/assert.h>
 #include <kernel/process.h>
-#include <kernel/slab.h>
+#include <kernel/zone.h>
 #include <kernel/time.h>
 #include <kernel/vfs.h>
 

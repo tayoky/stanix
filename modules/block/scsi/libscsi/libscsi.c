@@ -1,10 +1,10 @@
 #include <kernel/module.h>
 #include <kernel/kheap.h>
-#include <kernel/slab.h>
+#include <kernel/zone.h>
 #include <kernel/bus.h>
 #include <module/scsi.h>
 
-static slab_cache_t scsi_commands_slab;
+static zone_t scsi_commands_zone;
 
 static int scsi_submit_command(ioreq_t *ioreq) {
 	scsi_command_t *scsi_command = container_of(ioreq, scsi_command_t, ioreq);
@@ -18,7 +18,7 @@ static int scsi_submit_command(ioreq_t *ioreq) {
 static void scsi_free_command(ioreq_t *ioreq) {
 	scsi_command_t *scsi_command = container_of(ioreq, scsi_command_t, ioreq);
 	iobuf_destroy(&scsi_command->iobuf);
-	slab_free(scsi_command);
+	zone_free(scsi_command);
 }
 
 static ioreq_ops_t scsi_command_ops = {
@@ -29,7 +29,7 @@ static ioreq_ops_t scsi_command_ops = {
 scsi_command_t *scsi_create_command(scsi_device_t *device, void *data, size_t size) {
 	scsi_driver_t *scsi_driver = container_of(device->bus->driver, scsi_driver_t, driver);
 	if (!scsi_driver->submit_scsi_command) return NULL;
-	scsi_command_t *command = slab_alloc(&scsi_commands_slab);
+	scsi_command_t *command = zone_alloc(&scsi_commands_zone);
 	if (!command) return NULL;
 	memset(command, 0, sizeof(scsi_command_t));
 	command->device = device;
@@ -236,7 +236,7 @@ error:
 int libscsi_init(int argc, char **argv) {
 	(void)argc;
 	(void)argv;
-	slab_init(&scsi_commands_slab, sizeof(scsi_command_t), "scsi-commands");
+	zone_init(&scsi_commands_zone, sizeof(scsi_command_t), "scsi-commands");
 	EXPORT(scsi_create_command);
 	EXPORT(scsi_create_read_command);
 	EXPORT(scsi_read_capacity);
@@ -246,7 +246,7 @@ int libscsi_init(int argc, char **argv) {
 }
 
 int libscsi_fini(void) {
-	slab_destroy(&scsi_commands_slab);
+	zone_destroy(&scsi_commands_zone);
 	UNEXPORT(scsi_create_command);
 	UNEXPORT(scsi_create_read_command);
 	UNEXPORT(scsi_read_capacity);

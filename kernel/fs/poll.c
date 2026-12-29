@@ -1,12 +1,12 @@
 #include <kernel/poll.h>
 #include <kernel/vfs.h>
 #include <kernel/string.h>
-#include <kernel/slab.h>
+#include <kernel/zone.h>
 
-static slab_cache_t poll_events_slab;
+static zone_t poll_events_zone;
 
 void init_poll(void) {
-    slab_init(&poll_events_slab, sizeof(poll_event_t), "poll-events");
+    zone_init(&poll_events_zone, sizeof(poll_event_t), "poll-events");
 }
 
 int poll_init(poll_t *poll) {
@@ -22,7 +22,7 @@ void poll_fini(poll_t *poll) {
         current = current->next;
 
         list_remove(&poll->events, &event->node);
-        slab_free(event);
+        zone_free(event);
     }
 }
 
@@ -71,7 +71,7 @@ int poll_wait(poll_t *poll, struct timespec *timeout) {
 }
 
 int poll_add(poll_t *poll, vfs_fd_t *fd, short events) {
-    poll_event_t *event = slab_alloc(&poll_events_slab);
+    poll_event_t *event = zone_alloc(&poll_events_zone);
     event->revents = 0;
     event->events = events;
     event->fd = fd;

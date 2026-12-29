@@ -12,7 +12,7 @@
 #include <kernel/spinlock.h>
 #include <kernel/string.h>
 #include <kernel/time.h>
-#include <kernel/slab.h>
+#include <kernel/zone.h>
 #include <kernel/vmm.h>
 #include <kernel/xarray.h>
 #include <errno.h>
@@ -22,7 +22,7 @@ static run_queue_t main_run_queue;
 static xarray_t tasks_list;
 static atomic_size_t tid_count = 0;
 static char can_task_switch    = 0;
-static slab_cache_t tasks_slab;
+static zone_t tasks_zone;
 list_t sleeping_tasks;
 spinlock_t sleep_lock;
 spinlock_t proctree_lock;
@@ -125,7 +125,7 @@ void init_task() {
 	// init the scheduler first
 	xarray_init(&tasks_list);
 	list_init(&sleeping_tasks);
-	slab_init(&tasks_slab, sizeof(task_t), "tasks");
+	zone_init(&tasks_zone, sizeof(task_t), "tasks");
 
 	// setup the kernel proc and the idle task
 	kernel_proc = proc_new(idle_task, NULL);
@@ -210,7 +210,7 @@ static void task_new_trampoline(void (*func)(void *arg), void *arg) {
 }
 
 task_t *task_new(process_t *proc, void (*func)(void *arg), void *arg) {
-	task_t *task = slab_alloc(&tasks_slab);
+	task_t *task = zone_alloc(&tasks_zone);
 	if (!task) return NULL;
 	memset(task, 0, sizeof(task_t));
 
@@ -222,7 +222,7 @@ task_t *task_new(process_t *proc, void (*func)(void *arg), void *arg) {
 	// setup a new kernel stack
 	task->kernel_stack = (uintptr_t)kmalloc(KERNEL_STACK_SIZE);
 	if (!task->kernel_stack) {
-		slab_free(task);
+		zone_free(task);
 		return NULL;
 	}
 
@@ -479,5 +479,5 @@ void task_release(task_t *task) {
 		return;
 	}
 	signal_context_destroy(&task->signal_context);
-	slab_free(task);
+	zone_free(task);
 }

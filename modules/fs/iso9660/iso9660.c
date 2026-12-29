@@ -1,13 +1,13 @@
 #include <kernel/userspace.h>
 #include <kernel/module.h>
 #include <kernel/kheap.h>
-#include <kernel/slab.h>
+#include <kernel/zone.h>
 #include <kernel/time.h>
 #include <kernel/vmm.h>
 #include <kernel/vfs.h>
 #include <module/iso9660.h>
 
-static slab_cache_t iso9660_inodes_slab;
+static zone_t iso9660_inodes_zone;
 
 static iso9660_inode_t *iso9660_entry2inode(iso9660_superblock_t *iso9660_superblock, iso9660_dentry_t *dentry);
 
@@ -366,7 +366,7 @@ static void iso9660_cleanup(vfs_node_t *vnode) {
 		kfree(inode->link);
 	}
 
-	slab_free(inode);
+	zone_free(inode);
 }
 
 static vfs_inode_ops_t iso9660_inode_ops = {
@@ -389,7 +389,7 @@ static vfs_inode_ops_t iso9660_inode_ops = {
 };
 
 static iso9660_inode_t *iso9660_entry2inode(iso9660_superblock_t *iso9660_superblock, iso9660_dentry_t *dentry) {
-	iso9660_inode_t *inode = slab_alloc(&iso9660_inodes_slab);
+	iso9660_inode_t *inode = zone_alloc(&iso9660_inodes_zone);
 	if (!inode) return NULL;
 
 	inode->vnode.superblock = &iso9660_superblock->superblock;
@@ -478,7 +478,7 @@ static int iso9660_mount(vfs_fd_t *source, const char *target, unsigned long fla
 		if (ret < 0) {
 error:
 			kfree(iso9660_superblock);
-			slab_free(root);
+			zone_free(root);
 			return ret;
 		}
 		if (ret < (ssize_t)sizeof(volume_descriptor)) {
@@ -552,7 +552,7 @@ static vfs_filesystem_t iso9660_fs = {
 	.name  = "iso9660",
 };
 
-static int iso9660_inode_constructor(slab_cache_t *cache, void *data) {
+static int iso9660_inode_constructor(zone_t *cache, void *data) {
 	(void)cache;
 	iso9660_inode_t *inode = data;
 	memset(inode, 0, sizeof(iso9660_inode_t));
@@ -562,8 +562,8 @@ static int iso9660_inode_constructor(slab_cache_t *cache, void *data) {
 int iso9660_init(int argc, char **argv) {
 	(void)argc;
 	(void)argv;
-	slab_init(&iso9660_inodes_slab, sizeof(iso9660_inode_t), "iso9660-inodes");
-	iso9660_inodes_slab.constructor = iso9660_inode_constructor;
+	zone_init(&iso9660_inodes_zone, sizeof(iso9660_inode_t), "iso9660-inodes");
+	iso9660_inodes_zone.constructor = iso9660_inode_constructor;
 	vfs_register_fs(&iso9660_fs);
 	return 0;
 }
@@ -571,7 +571,7 @@ int iso9660_init(int argc, char **argv) {
 int iso9660_fini(void) {
 	int ret = vfs_unregister_fs(&iso9660_fs);
 	if (ret < 0) return ret;
-	slab_destroy(&iso9660_inodes_slab);
+	zone_destroy(&iso9660_inodes_zone);
 	return 0;
 }
 

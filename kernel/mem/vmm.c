@@ -4,18 +4,18 @@
 #include <kernel/print.h>
 #include <kernel/process.h>
 #include <kernel/signal.h>
-#include <kernel/slab.h>
+#include <kernel/zone.h>
 #include <kernel/string.h>
 #include <kernel/vmm.h>
 #include <errno.h>
 #include <stddef.h>
 #include <stdint.h>
 
-static slab_cache_t vmm_seg_slab;
+static zone_t vmm_seg_zone;
 
 static int vmm_space_raw_unmap_range(vmm_space_t *space, uintptr_t start, uintptr_t end);
 
-static int vmm_seg_constructor(slab_cache_t *cache, void *data) {
+static int vmm_seg_constructor(zone_t *cache, void *data) {
 	(void)cache;
 	vmm_seg_t *seg = data;
 	memset(seg, 0, sizeof(vmm_seg_t));
@@ -24,8 +24,8 @@ static int vmm_seg_constructor(slab_cache_t *cache, void *data) {
 
 void init_vmm(void) {
 	kstatusf("init vmm ... ");
-	slab_init(&vmm_seg_slab, sizeof(vmm_seg_t), "vmm-segments");
-	vmm_seg_slab.constructor = vmm_seg_constructor;
+	zone_init(&vmm_seg_zone, sizeof(vmm_seg_t), "vmm-segments");
+	vmm_seg_zone.constructor = vmm_seg_constructor;
 	kok();
 }
 
@@ -305,7 +305,7 @@ int vmm_space_split(vmm_space_t *space, vmm_seg_t *seg, uintptr_t cut, vmm_seg_t
 		}
 	}
 
-	vmm_seg_t *new_seg    = slab_alloc(&vmm_seg_slab);
+	vmm_seg_t *new_seg    = zone_alloc(&vmm_seg_zone);
 	if (!new_seg) return -ENOMEM;
 	new_seg->space        = space;
 	new_seg->prot         = seg->prot;
@@ -348,7 +348,7 @@ static int vmm_has_perm(vfs_fd_t *fd, long prot, int flags) {
 static vmm_seg_t *vmm_space_raw_create_seg(vmm_space_t *space, uintptr_t address, size_t size, long prot, int flags) {
 	rwsem_assert_write_acquired(&space->lock);
 	int ret = 0;
-	vmm_seg_t *new_seg = slab_alloc(&vmm_seg_slab);
+	vmm_seg_t *new_seg = zone_alloc(&vmm_seg_zone);
 	if (!new_seg) return ERR2PTR(-ENOMEM);
 	if (address) {
 		uintptr_t end = address + size;
@@ -357,7 +357,7 @@ static vmm_seg_t *vmm_space_raw_create_seg(vmm_space_t *space, uintptr_t address
 		ret = vmm_space_raw_unmap_range(space, address, end);
 		if (ret < 0) {
 error:
-			slab_free(new_seg);
+			zone_free(new_seg);
 			return ERR2PTR(ret);
 		}
 	} else {
@@ -436,7 +436,7 @@ static vmm_seg_t *vmm_space_raw_map(vmm_space_t *space, uintptr_t address, size_
 error:
 		avltree_remove(&space->segs, &new_seg->node);
 		mutex_release(&new_seg->lock);
-		slab_free(new_seg);
+		zone_free(new_seg);
 		return ERR2PTR(ret);
 	}
 
@@ -573,7 +573,7 @@ static void vmm_space_raw_unmap(vmm_space_t *space, vmm_seg_t *seg) {
 		mmu_unmap_and_release_pages(space->addrspace, seg->start, VMM_SIZE(seg));
 	}
 	if (space == &get_current_proc()->vmm_space) mmu_invalidate(seg->start, VMM_SIZE(seg));
-	slab_free(seg);
+	zone_free(seg);
 }
 
 void vmm_space_unmap(vmm_space_t *space, vmm_seg_t *seg) {
@@ -667,7 +667,7 @@ int vmm_space_sync_range(vmm_space_t *space, uintptr_t start, uintptr_t end, int
 }
 
 static int vmm_clone_seg(vmm_space_t *parent, vmm_space_t *child, vmm_seg_t *seg) {
-	vmm_seg_t *new_seg = slab_alloc(&vmm_seg_slab);
+	vmm_seg_t *new_seg = zone_alloc(&vmm_seg_zone);
 	if (!new_seg) return -ENOMEM;
 	mutex_acquire(&seg->lock);
 	new_seg->space        = child;
@@ -709,7 +709,7 @@ static int vmm_clone_seg(vmm_space_t *parent, vmm_space_t *child, vmm_seg_t *seg
 				mmu_unmap_and_release_pages(child->addrspace, seg->start, vaddr - seg->start);
 			}
 			mutex_release(&seg->lock);
-			slab_free(new_seg);
+			zone_free(new_seg);
 			return -ENOMEM;
 		}
 		mmu_entry_map(child->addrspace, child_entry, page, prot);

@@ -3,14 +3,14 @@
 #include <kernel/process.h>
 #include <kernel/userspace.h>
 #include <kernel/poll.h>
-#include <kernel/slab.h>
+#include <kernel/zone.h>
 #include <sys/input.h>
 #include <poll.h>
 
-static slab_cache_t input_devices_slab;
+static zone_t input_devices_zone;
 
 void init_input(void) {
-	slab_init(&input_devices_slab, sizeof(input_device_t), "input-devices");
+	zone_init(&input_devices_zone, sizeof(input_device_t), "input-devices");
 }
 
 static int input_device_check_control(input_device_t *input_device, vfs_fd_t *fd) {
@@ -163,7 +163,7 @@ static void input_device_cleanup(device_t *device) {
 	if (input_device->ops && input_device->ops->cleanup) {
 		input_device->ops->cleanup(input_device);
 	}
-	slab_free(input_device);
+	zone_free(input_device);
 }
 
 static vfs_fd_ops_t input_ops = {
@@ -191,7 +191,7 @@ int input_device_send_event(input_device_t *input_device, struct input_event *ev
 }
 
 input_device_t *input_device_allocate(void) {
-	input_device_t *input_device = slab_alloc(&input_devices_slab);
+	input_device_t *input_device = zone_alloc(&input_devices_zone);
 	if (!input_device) return NULL;
 	memset(input_device, 0, sizeof(input_device_t));
 	return input_device;

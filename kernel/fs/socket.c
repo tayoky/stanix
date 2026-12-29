@@ -4,17 +4,17 @@
 #include <kernel/string.h>
 #include <kernel/userspace.h>
 #include <kernel/poll.h>
-#include <kernel/slab.h>
+#include <kernel/zone.h>
 #include <kernel/assert.h>
 #include <sys/socket.h>
 #include <errno.h>
 
-static slab_cache_t socket_packets_slab;
+static zone_t socket_packets_zone;
 static list_t socket_domains;
 
 void init_sockets(void) {
 	list_init(&socket_domains);
-	slab_init(&socket_packets_slab, sizeof(socket_packet_t), "socket-packets");
+	zone_init(&socket_packets_zone, sizeof(socket_packet_t), "socket-packets");
 }
 
 static ssize_t socket_read(vfs_fd_t *fd, void *buf, off_t offset, size_t count) {
@@ -110,7 +110,7 @@ static void socket_init(socket_t *socket) {
 int socket_queue_recived_packet(socket_t *socket, void *data, size_t size) {
 	spinlock_assert_acquired(&socket->lock);
 	spinlock_release(&socket->lock);
-	socket_packet_t *packet = slab_alloc(&socket_packets_slab);
+	socket_packet_t *packet = zone_alloc(&socket_packets_zone);
 	spinlock_acquire(&socket->lock);
 	int ret = 0;
 	if (!packet) return -ENOMEM;
@@ -127,7 +127,7 @@ int socket_queue_recived_packet(socket_t *socket, void *data, size_t size) {
 		ret = -EFAULT;
 		kfree(packet->data);
 free_packet:
-		slab_free(packet);
+		zone_free(packet);
 		return ret;
 	}
 
@@ -179,7 +179,7 @@ ssize_t socket_dequeue_recived_packet(socket_t *socket, void *buf, size_t size, 
 			// whole packet is read
 			list_remove(&socket->recived, &packet->node);
 			kfree(packet->data);
-			slab_free(packet);
+			zone_free(packet);
 		}
 		if (keep_bounds) break;
 	}
@@ -189,7 +189,7 @@ ssize_t socket_dequeue_recived_packet(socket_t *socket, void *buf, size_t size, 
 int socket_queue_connection(socket_t *socket, void *data) {
 	spinlock_assert_acquired(&socket->lock);
 	spinlock_release(&socket->lock);
-	socket_packet_t *packet = slab_alloc(&socket_packets_slab);
+	socket_packet_t *packet = zone_alloc(&socket_packets_zone);
 	spinlock_acquire(&socket->lock);
 	if (!packet) return -ENOMEM;
 	memset(packet, 0, sizeof(socket_packet_t));
@@ -212,7 +212,7 @@ void *socket_dequeue_connection(socket_t *socket) {
 	list_remove(&socket->recived, &packet->node);
 
 	void *data = packet->data;
-	slab_free(packet);
+	zone_free(packet);
 	return data;
 }
 

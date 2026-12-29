@@ -1,4 +1,4 @@
-#include <kernel/slab.h>
+#include <kernel/zone.h>
 #include <kernel/string.h>
 #include <kernel/device.h>
 #include <kernel/kheap.h>
@@ -6,10 +6,10 @@
 #include <kernel/devclass.h>
 
 static list_t devclasses;
-static slab_cache_t devclasses_slab;
+static zone_t devclasses_zone;
 
 void init_devclass(void) {
-	slab_init(&devclasses_slab, sizeof(devclass_t), "devclasses");
+	zone_init(&devclasses_zone, sizeof(devclass_t), "devclasses");
 }
 
 devclass_t *devclass_get(const char *name) {
@@ -25,7 +25,7 @@ devclass_t *devclass_get(const char *name) {
 devclass_t *devclass_get_or_create(const char *name) {
 	devclass_t *devclass = devclass_get(name);
 	if (devclass) return devclass;
-	devclass = slab_alloc(&devclasses_slab);
+	devclass = zone_alloc(&devclasses_zone);
 	if (!devclass) return NULL;
 	memset(devclass, 0, sizeof(devclass_t));
 	devclass->name  = kstrdup(name);

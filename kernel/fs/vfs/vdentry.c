@@ -1,6 +1,6 @@
 #include <kernel/assert.h>
 #include <kernel/process.h>
-#include <kernel/slab.h>
+#include <kernel/zone.h>
 #include <kernel/string.h>
 #include <kernel/vfs.h>
 
@@ -9,7 +9,7 @@ vfs_dentry_t *root;
 
 static list_t dentries_lru;
 static spinlock_t lru_lock;
-static slab_cache_t dentries_slab;
+static zone_t dentries_zone;
 
 void vfs_dentry_add(vfs_dentry_t *parent, vfs_dentry_t *child) {
 	// child hold a ref to the parent
@@ -25,14 +25,14 @@ void vfs_dentry_remove(vfs_dentry_t *dentry) {
 	atomic_store(&dentry->parent, NULL);
 }
 
-static int dentry_constructor(slab_cache_t *cache, void *data) {
+static int dentry_constructor(zone_t *cache, void *data) {
 	(void)cache;
 	vfs_dentry_t *dentry = data;
 	memset(dentry, 0, sizeof(vfs_dentry_t));
 	return 0;
 }
 
-static int dentry_destructor(slab_cache_t *cache, void *data) {
+static int dentry_destructor(zone_t *cache, void *data) {
 	(void)cache;
 	vfs_dentry_t *dentry = data;
 	vfs_node_release(dentry->inode);
@@ -40,7 +40,7 @@ static int dentry_destructor(slab_cache_t *cache, void *data) {
 	return 0;
 }
 
-static void *dentry_evict(slab_cache_t *cache) {
+static void *dentry_evict(zone_t *cache) {
 	(void)cache;
 	if (!dentries_lru.first_node) return NULL;
 	vfs_dentry_t *dentry = container_of(dentries_lru.first_node, vfs_dentry_t, lru_node);
@@ -59,12 +59,12 @@ static void vfs_dentry_remove_lru(vfs_dentry_t *dentry) {
 }
 
 void init_vfs_dentry(void) {
-	slab_init(&dentries_slab, sizeof(vfs_dentry_t), "vfs-dentries");
-	dentries_slab.constructor = dentry_constructor;
-	dentries_slab.destructor  = dentry_destructor;
-	dentries_slab.evict       = dentry_evict;
+	zone_init(&dentries_zone, sizeof(vfs_dentry_t), "vfs-dentries");
+	dentries_zone.constructor = dentry_constructor;
+	dentries_zone.destructor  = dentry_destructor;
+	dentries_zone.evict       = dentry_evict;
 
-	root            = slab_alloc(&dentries_slab);
+	root            = zone_alloc(&dentries_zone);
 	root->ref_count = 1;
 	strcpy(root->name, "[root]");
 }
@@ -94,7 +94,7 @@ void vfs_dentry_release(vfs_dentry_t *dentry) {
 				rculist_release_write(&parent->children);
 			}
 			dentry->parent = NULL;
-			slab_free(dentry);
+			zone_free(dentry);
 			dentry = parent;
 			continue;
 		}
@@ -408,7 +408,7 @@ vfs_dentry_t *vfs_get_dentry_parent_at(vfs_dentry_t *at, const char *path, char 
 }
 
 vfs_dentry_t *vfs_dentry_allocate(void) {
-	return slab_alloc(&dentries_slab);
+	return zone_alloc(&dentries_zone);
 }
 
 void vfs_set_root(vfs_dentry_t *dentry) {

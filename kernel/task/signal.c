@@ -3,7 +3,7 @@
 #include <kernel/signal.h>
 #include <kernel/string.h>
 #include <kernel/userspace.h>
-#include <kernel/slab.h>
+#include <kernel/zone.h>
 #include <kernel/config.h>
 #include <kernel/core.h>
 #include <abi/wait.h>
@@ -18,7 +18,7 @@
 #define STOP 3
 #define CONT 4
 
-static slab_cache_t signal_pendings_slab;
+static zone_t signal_pendings_zone;
 
 static const char default_handling[] = {
 	[SIGHUP]    = KILL,
@@ -55,11 +55,11 @@ static const char default_handling[] = {
 };
 
 void init_signal(void) {
-	slab_init(&signal_pendings_slab, sizeof(signal_pending_t), "signal-pendings");
+	zone_init(&signal_pendings_zone, sizeof(signal_pending_t), "signal-pendings");
 }
 
 static signal_pending_t *signal_create_pending(siginfo_t *siginfo) {
-	signal_pending_t *signal_pending = slab_alloc(&signal_pendings_slab);
+	signal_pending_t *signal_pending = zone_alloc(&signal_pendings_zone);
 	if (!signal_pending) return NULL;
 	signal_pending->siginfo = *siginfo;
 	return signal_pending;
@@ -140,7 +140,7 @@ int signal_send_siginfo_proc(process_t *proc, siginfo_t *siginfo) {
 		spinlock_release(&proc->signal_context.lock);
 	} else {
 		spinlock_release(&proc->signal_context.lock);
-		slab_free(signal_pending);
+		zone_free(signal_pending);
 	}
 
 	return 0;
@@ -163,7 +163,7 @@ int signal_send_siginfo_task(task_t *thread, siginfo_t *siginfo) {
 		spinlock_release(&thread->signal_context.lock);
 	} else {
 		spinlock_release(&thread->signal_context.lock);
-		slab_free(signal_pending);
+		zone_free(signal_pending);
 	}
 
 	return 0;
@@ -193,7 +193,7 @@ void signal_context_destroy(signal_context_t *signal_context) {
 	while (node) {
 		signal_pending_t *signal = container_of(node, signal_pending_t, node);
 		node = node->next;
-		slab_free(signal);
+		zone_free(signal);
 	}
 	spinlock_release(&signal_context->lock);
 }
@@ -218,7 +218,7 @@ static int signal_dequeue_context(signal_context_t *signal_context, sigset_t mas
 		
 			if (siginfo) *siginfo = signal->siginfo;
 			ret = signal->siginfo.si_signo;
-			slab_free(signal);
+			zone_free(signal);
 			return ret;
 		}
 

@@ -1,26 +1,26 @@
 #include <kernel/userspace.h>
 #include <kernel/kheap.h>
-#include <kernel/slab.h>
+#include <kernel/zone.h>
 #include <kernel/oneshot.h>
 #include <kernel/device.h>
 #include <kernel/block.h>
 #include <sys/block.h>
 #include <errno.h>
 
-static slab_cache_t block_requests_slab;
-static slab_cache_t block_partitions_slab;
-static slab_cache_t block_devices_slab;
-static slab_cache_t block_batches_slab;
+static zone_t block_requests_zone;
+static zone_t block_partitions_zone;
+static zone_t block_devices_zone;
+static zone_t block_batches_zone;
 static int part_major;
 static list_t partition_drivers;
 
 static void block_device_free_partitions(block_device_t *block_device);
 
 void init_block(void) {
-	slab_init(&block_requests_slab, sizeof(block_request_t), "block-requests");
-	slab_init(&block_partitions_slab, sizeof(block_partition_t), "block-partitions");
-	slab_init(&block_devices_slab, sizeof(block_device_t), "block-devices");
-	slab_init(&block_batches_slab, sizeof(block_batch_t), "block-batches");
+	zone_init(&block_requests_zone, sizeof(block_request_t), "block-requests");
+	zone_init(&block_partitions_zone, sizeof(block_partition_t), "block-partitions");
+	zone_init(&block_devices_zone, sizeof(block_device_t), "block-devices");
+	zone_init(&block_batches_zone, sizeof(block_batch_t), "block-batches");
 	part_major = device_allocate_major();
 }
 
@@ -56,7 +56,7 @@ static void block_read_pages_callback(ioreq_t *ioreq, void *data) {
 	block_batch_set_ret(batch, ioreq->ret);
 	if (atomic_fetch_add(&batch->finished_requests_count, 1) + 1 == batch->requests_count) {
 		cache_read_terminate(&block_device->cache, &batch->pages_batch, batch->ret);
-		slab_free(batch);
+		zone_free(batch);
 	}
 }
 
@@ -119,7 +119,7 @@ static block_request_t *block_make_read_request_from_pages(block_device_t *block
 static int block_read_pages(cache_t *cache, pages_batch_t *pages_batch) {
 	block_device_t *block_device = container_of(cache, block_device_t, cache);
 
-	block_batch_t *batch = slab_alloc(&block_batches_slab);
+	block_batch_t *batch = zone_alloc(&block_batches_zone);
 	if (!batch) return -ENOMEM;
 	memset(batch, 0, sizeof(block_batch_t));
 	memcpy(&batch->pages_batch, pages_batch, sizeof(pages_batch_t));
@@ -137,7 +137,7 @@ static int block_read_pages(cache_t *cache, pages_batch_t *pages_batch) {
 			for (size_t i=0; i<batch->requests_count; i++) {
 				ioreq_release(&requests[i]->ioreq);
 			}
-			slab_free(batch);
+			zone_free(batch);
 			return -ENOMEM;
 		}
 		requests[batch->requests_count++] = request;
@@ -355,7 +355,7 @@ static void block_cleanup_request(ioreq_t *ioreq) {
 	block_request_t *request = container_of(ioreq, block_request_t, ioreq);
 	iobuf_destroy(&request->iobuf);
 	block_device_release(request->block_device);
-	slab_free(request);
+	zone_free(request);
 }
 
 static ioreq_ops_t block_request_ops = {
@@ -366,7 +366,7 @@ static ioreq_ops_t block_request_ops = {
 
 block_request_t *block_create_request(block_device_t *block_device, int type) {
 	kassert(block_device);
-	block_request_t *request = slab_alloc(&block_requests_slab);
+	block_request_t *request = zone_alloc(&block_requests_zone);
 	if (!request) return NULL;
 	memset(request, 0, sizeof(block_request_t));
 	request->ioreq.ops    = &block_request_ops;
@@ -393,11 +393,11 @@ static void block_cleanup(device_t *device) {
 		block_device->ops->cleanup(block_device);
 	}
 	free_cache(&block_device->cache);
-	slab_free(block_device);
+	zone_free(block_device);
 }
 
 block_device_t *block_device_allocate(void) {
-	block_device_t *block_device = slab_alloc(&block_devices_slab);
+	block_device_t *block_device = zone_alloc(&block_devices_zone);
 	if (!block_device) return NULL;
 	memset(block_device, 0, sizeof(block_device_t));
 	init_cache(&block_device->cache);
@@ -433,7 +433,7 @@ static void block_partition_destroy(device_t *device) {
 static void block_partition_cleanup(device_t *device) {
 	block_partition_t *partition = container_of(device, block_partition_t, device);
 	block_device_release(partition->block_device);
-	slab_free(partition);
+	zone_free(partition);
 }
 
 static ssize_t block_partition_read(vfs_fd_t *fd, void *buffer, off_t offset, size_t count) {
@@ -540,7 +540,7 @@ int block_device_rescan_partitions(block_device_t *block_device) {
 }
 
 int block_device_add_partition(block_device_t *block_device, off_t offset, size_t size, const char *uuid, const char *fs_uuid) {
-	block_partition_t *partition = slab_alloc(&block_partitions_slab);
+	block_partition_t *partition = zone_alloc(&block_partitions_zone);
 	if (!partition) return -ENOMEM;
 	memset(partition, 0, sizeof(block_partition_t));
 	partition->offset = offset;

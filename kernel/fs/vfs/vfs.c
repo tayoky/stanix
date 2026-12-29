@@ -5,7 +5,7 @@
 #include <kernel/print.h>
 #include <kernel/process.h>
 #include <kernel/refcount.h>
-#include <kernel/slab.h>
+#include <kernel/zone.h>
 #include <kernel/mutex.h>
 #include <kernel/string.h>
 #include <kernel/vfs.h>
@@ -15,7 +15,7 @@
 #include <poll.h>
 #include <stddef.h>
 
-static slab_cache_t mount_points_slab;
+static zone_t mount_points_zone;
 static list_t fs_types;
 static list_t superblocks;
 
@@ -25,7 +25,7 @@ void init_vfs(void) {
 	kstatusf("init vfs... ");
 	init_vfs_fd();
 	init_vfs_dentry();
-	slab_init(&mount_points_slab, sizeof(vfs_mount_point_t), "vfs-mount-points");
+	zone_init(&mount_points_zone, sizeof(vfs_mount_point_t), "vfs-mount-points");
 	list_init(&fs_types);
 	list_init(&superblocks);
 	kok();
@@ -145,13 +145,12 @@ static void vfs_dentry_release_mount_lock(vfs_dentry_t *dentry) {
 int vfs_mount_on(vfs_dentry_t *mount_on, unsigned long flags, vfs_superblock_t *superblock) {
 	// make sure to be on top of the mountpoint stack
 	mount_on = vfs_dentry_follow_mount_points(mount_on);
+	kassert(!mount_on->shadow_mount_point);
 
 	kdebugf("mount superblock on %s\n", mount_on->name);
 
-	vfs_mount_point_t *mount_point = slab_alloc(&mount_points_slab);
+	vfs_mount_point_t *mount_point = zone_alloc(&mount_points_zone);
 	if (!mount_point) return -ENOMEM;
-
-	kassert(!mount_on->shadow_mount_point);
 
 	// create a new fake dentry for the root of the superblock
 	vfs_dentry_t *root_dentry = vfs_dentry_allocate();
@@ -217,7 +216,7 @@ int vfs_unmount_at(vfs_dentry_t *at, const char *path) {
 	vfs_dentry_release(root_dentry);
 	vfs_dentry_release(mount_point->root);
 	vfs_dentry_release(mount_point->shadow);
-	slab_free(mount_point);
+	zone_free(mount_point);
 	vfs_superblock_release(superblock);
 
 	return 0;

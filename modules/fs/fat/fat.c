@@ -2,7 +2,7 @@
 #include <kernel/kheap.h>
 #include <kernel/module.h>
 #include <kernel/print.h>
-#include <kernel/slab.h>
+#include <kernel/zone.h>
 #include <kernel/string.h>
 #include <kernel/time.h>
 #include <kernel/unicode.h>
@@ -18,7 +18,7 @@
 
 static vfs_inode_ops_t fat_inode_ops;
 static vfs_fd_ops_t fat_fd_ops;
-static slab_cache_t fat_inodes_slab;
+static zone_t fat_inodes_zone;
 
 static time_t fat_date2time(uint16_t date, uint16_t time) {
 	int year  = ((date >> 9) & 0x7f) + 1980;
@@ -333,7 +333,7 @@ static cache_ops_t fat_cache_ops = {
 };
 
 static fat_inode_t *fat_entry2inode(off_t sfn_offset, off_t lfn_offset, fat_entry_t *entry, fat_superblock_t *fat_superblock) {
-	fat_inode_t *inode   = slab_alloc(&fat_inodes_slab);
+	fat_inode_t *inode   = zone_alloc(&fat_inodes_zone);
 	inode->entry         = *entry;
 	inode->first_cluster = ((uint32_t)entry->cluster_higher << 16) | entry->cluster_lower;
 	inode->sfn_offset    = sfn_offset;
@@ -1131,7 +1131,7 @@ static void fat_cleanup(vfs_node_t *vnode) {
 		fat_free_clusters(fat_superblock, inode);
 	}
 
-	slab_free(inode);
+	zone_free(inode);
 }
 
 static vfs_inode_ops_t fat_inode_ops = {
@@ -1262,7 +1262,7 @@ static int fat_mount(vfs_fd_t *source, const char *target, unsigned long flags, 
 		local_root = fat_entry2inode(0, 0, &root_entry, fat_superblock);
 	} else {
 		// root of fat12/16 is really stupid
-		local_root   = slab_alloc(&fat_inodes_slab);
+		local_root   = zone_alloc(&fat_inodes_zone);
 		local_root->entries_count = bpb.root_entires_count;
 		local_root->start         = (bpb.reserved_sectors + bpb.fat_count * sectors_per_fat) * bpb.byte_per_sector;
 		local_root->is_fat16_root = 1;
@@ -1286,7 +1286,7 @@ static vfs_filesystem_t fat_fs = {
 	.name  = "fat",
 };
 
-static int fat_inode_constructor(slab_cache_t *cache, void *data) {
+static int fat_inode_constructor(zone_t *cache, void *data) {
 	(void)cache;
 	fat_inode_t *inode = data;
 	memset(inode, 0, sizeof(fat_inode_t));
@@ -1296,8 +1296,8 @@ static int fat_inode_constructor(slab_cache_t *cache, void *data) {
 int fat_init(int argc, char **argv) {
 	(void)argc;
 	(void)argv;
-	slab_init(&fat_inodes_slab, sizeof(fat_inode_t), "fat-inodes");
-	fat_inodes_slab.constructor = fat_inode_constructor;
+	zone_init(&fat_inodes_zone, sizeof(fat_inode_t), "fat-inodes");
+	fat_inodes_zone.constructor = fat_inode_constructor;
 	vfs_register_fs(&fat_fs);
 	return 0;
 }
@@ -1305,7 +1305,7 @@ int fat_init(int argc, char **argv) {
 int fat_fini(void) {
 	int ret = vfs_unregister_fs(&fat_fs);
 	if (ret < 0) return ret;
-	slab_destroy(&fat_inodes_slab);
+	zone_destroy(&fat_inodes_zone);
 	return 0;
 }
 

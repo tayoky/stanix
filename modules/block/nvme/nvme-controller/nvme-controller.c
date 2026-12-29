@@ -4,7 +4,7 @@
 #include <kernel/spinlock.h>
 #include <kernel/workqueue.h>
 #include <kernel/bus.h>
-#include <kernel/slab.h>
+#include <kernel/zone.h>
 #include <kernel/pmm.h>
 #include <kernel/mmu.h>
 #include <kernel/port.h>
@@ -14,7 +14,7 @@
 #include <limits.h>
 #include <errno.h>
 
-static slab_cache_t nvme_qpairs_slab;
+static zone_t nvme_qpairs_zone;
 
 typedef struct nvme_completion_entry {
 	uint32_t data;
@@ -313,7 +313,7 @@ static int nvme_qpair_submit_command(nvme_qpair_t *qpair, nvme_command_t *comman
 }
 
 static nvme_qpair_t *nvme_controller_allocate_qpair(nvme_controller_t *controller, size_t index, size_t size) {
-	nvme_qpair_t *qpair = slab_alloc(&nvme_qpairs_slab);
+	nvme_qpair_t *qpair = zone_alloc(&nvme_qpairs_zone);
 	if (!qpair) return NULL;
 	qpair->controller = controller;
 	qpair->index      = index;
@@ -343,7 +343,7 @@ free_completion_qpair:
 free_submission_qpair:
 			nvme_qpair_free_queue(qpair, &qpair->submission, sizeof(nvme_submission_entry_t));
 free_qpair:
-			slab_free(qpair);
+			zone_free(qpair);
 			return NULL;
 		}
 	}
@@ -378,7 +378,7 @@ static void nvme_controller_free_qpair(nvme_controller_t *controller, nvme_qpair
 	}
 	nvme_qpair_free_queue(qpair, &qpair->submission, sizeof(nvme_submission_entry_t));
 	nvme_qpair_free_queue(qpair, &qpair->completion, sizeof(nvme_completion_entry_t));
-	slab_free(qpair);
+	zone_free(qpair);
 }
 
 static int nvme_controller_wait_ready(nvme_controller_t *controller, int wanted) {
@@ -541,10 +541,10 @@ static nvme_driver_t nvme_controller_driver = {
 int nvme_controller_init(int argc, char **argv) {
 	(void)argc;
 	(void)argv;
-	slab_init(&nvme_qpairs_slab, sizeof(nvme_qpair_t), "nvme-qpairs");
+	zone_init(&nvme_qpairs_zone, sizeof(nvme_qpair_t), "nvme-qpairs");
 	int ret = driver_register(&nvme_controller_driver.driver);
 	if (ret < 0) {
-		slab_destroy(&nvme_qpairs_slab);
+		zone_destroy(&nvme_qpairs_zone);
 		return ret;
 	}
 	return 0;
@@ -553,7 +553,7 @@ int nvme_controller_init(int argc, char **argv) {
 int nvme_controller_fini(void) {
 	int ret = driver_unregister(&nvme_controller_driver.driver);
 	if (ret < 0) return ret;
-	slab_destroy(&nvme_qpairs_slab);
+	zone_destroy(&nvme_qpairs_zone);
 	return 0;
 }
 

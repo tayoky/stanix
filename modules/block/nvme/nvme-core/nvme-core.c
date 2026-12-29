@@ -1,9 +1,9 @@
 #include <kernel/module.h>
 #include <kernel/assert.h>
-#include <kernel/slab.h>
+#include <kernel/zone.h>
 #include <module/nvme.h>
 
-static slab_cache_t nvme_commands_slab;
+static zone_t nvme_commands_zone;
 
 static int nvme_submit_command(ioreq_t *ioreq) {
 	nvme_command_t *command = container_of(ioreq, nvme_command_t, ioreq);
@@ -18,7 +18,7 @@ static int nvme_submit_command(ioreq_t *ioreq) {
 static void nvme_free_command(ioreq_t *ioreq) {
 	nvme_command_t *nvme_command = container_of(ioreq, nvme_command_t, ioreq);
 	iobuf_destroy(&nvme_command->iobuf);
-	slab_free(nvme_command);
+	zone_free(nvme_command);
 }
 
 static ioreq_ops_t nvme_command_ops = {
@@ -30,7 +30,7 @@ static nvme_command_t *nvme_queue_create_command(nvme_device_t *device, nvme_sub
 	kassert(device && device->controller);
 	nvme_driver_t *nvme_driver = container_of(device->controller->driver, nvme_driver_t, driver);
 	if (!nvme_driver->submit_nvme_command) return NULL;
-	nvme_command_t *command = slab_alloc(&nvme_commands_slab);
+	nvme_command_t *command = zone_alloc(&nvme_commands_zone);
 	if (!command) return NULL;
 	memset(command, 0, sizeof(nvme_command_t));
 	command->device     = device;
@@ -72,14 +72,14 @@ void nvme_device_destroy(nvme_device_t *device) {
 int libnvme_init(int argc, char **argv) {
 	(void)argc;
 	(void)argv;
-	slab_init(&nvme_commands_slab, sizeof(nvme_command_t), "nvme-commands");
+	zone_init(&nvme_commands_zone, sizeof(nvme_command_t), "nvme-commands");
 	EXPORT(nvme_create_device);
 	EXPORT(nvme_device_destroy);
 	return 0;
 }
 
 int libnvme_fini(void) {
-	slab_destroy(&nvme_commands_slab);
+	zone_destroy(&nvme_commands_zone);
 	UNEXPORT(nvme_create_device);
 	UNEXPORT(nvme_device_destroy);
 	return 0;

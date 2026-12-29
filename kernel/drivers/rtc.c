@@ -2,15 +2,15 @@
 #include <kernel/userspace.h>
 #include <kernel/spinlock.h>
 #include <kernel/atomic.h>
-#include <kernel/slab.h>
+#include <kernel/zone.h>
 
-static slab_cache_t rtc_devices_slab;
+static zone_t rtc_devices_zone;
 static spinlock_t rtcs_lock;
 static list_t rtcs ATTR_GUARDED_BY(rtcs_lock);
 static ATOMIC(rtc_device_t *) main_rtc;
 
 void init_rtc(void) {
-	slab_init(&rtc_devices_slab, sizeof(rtc_device_t), "rtc-devices");
+	zone_init(&rtc_devices_zone, sizeof(rtc_device_t), "rtc-devices");
 }
 
 static int rtc_autoselect(void) ATTR_REQUIRE(&rtcs_lock) {
@@ -72,11 +72,11 @@ static void rtc_destroy(device_t *device) {
 
 static void rtc_cleanup(device_t *device) {
 	rtc_device_t *rtc_device = container_of(device, rtc_device_t, device);
-	slab_free(rtc_device);
+	zone_free(rtc_device);
 }
 
 rtc_device_t *rtc_device_allocate(void) {
-	rtc_device_t *rtc_device = slab_alloc(&rtc_devices_slab);
+	rtc_device_t *rtc_device = zone_alloc(&rtc_devices_zone);
 	if (!rtc_device) return NULL;
 	memset(rtc_device, 0, sizeof(rtc_device_t));
 	return rtc_device;

@@ -1,6 +1,6 @@
 #include <kernel/irq.h>
 #include <kernel/print.h>
-#include <kernel/slab.h>
+#include <kernel/zone.h>
 #include <kernel/panic.h>
 #include <kernel/string.h>
 
@@ -14,15 +14,15 @@ typedef struct irq_handler {
 	void *data;
 } irq_handler_t;
 
-static slab_cache_t irq_handlers_slab;
-static slab_cache_t irqs_slab;
+static zone_t irq_handlers_zone;
+static zone_t irqs_zone;
 
 // TODO : make this table dynamic
 static irq_t *vector2irq[256];
 
 void init_irq(void) {
-	slab_init(&irq_handlers_slab, sizeof(irq_handler_t), "irq-handlers");
-	slab_init(&irqs_slab, sizeof(irq_t), "irqs");
+	zone_init(&irq_handlers_zone, sizeof(irq_handler_t), "irq-handlers");
+	zone_init(&irqs_zone, sizeof(irq_t), "irqs");
 	init_arch_irq();
 }
 
@@ -99,7 +99,7 @@ void irq_add_to_chip(irq_chip_t *irq_chip, irq_t *irq) {
 }
 
 irq_t *irq_allocate_object(irqnum_t irqnum, hwirq_t hwirq) {
-	irq_t *irq = slab_alloc(&irqs_slab);
+	irq_t *irq = zone_alloc(&irqs_zone);
 	if (!irq) return NULL;
 	memset(irq, 0, sizeof(irq_t));
 	irq->irqnum = irqnum;
@@ -124,7 +124,7 @@ void irq_dispatch_vector(intrnum_t vector, registers_t *registers) {
 
 void *irq_register_handler(irq_t *irq, interrupt_handler_t handler, void *data) {
 	if (!irq || !handler) return NULL;
-	irq_handler_t *irq_handler = slab_alloc(&irq_handlers_slab);
+	irq_handler_t *irq_handler = zone_alloc(&irq_handlers_zone);
 	if (!irq_handler) return NULL;
 	irq_handler->handler = handler;
 	irq_handler->data    = data;
@@ -139,7 +139,7 @@ void irq_unregister_handler(irq_t *irq, void *handle) {
 	if (!irq || !handle) return;
 	irq_handler_t *irq_handler = handle;
 	list_remove(&irq->handlers, &irq_handler->node);
-	slab_free(irq_handler);
+	zone_free(irq_handler);
 
 	if (list_is_empty(&irq->handlers)) {
 		// no more handlers on this irq

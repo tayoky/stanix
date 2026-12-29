@@ -1,0 +1,71 @@
+#ifndef KERNEL_SLAB_H
+#define KERNEL_SLAB_H
+
+#include <kernel/attributes.h>
+#include <kernel/spinlock.h>
+#include <kernel/list.h>
+#include <stddef.h>
+
+typedef struct zone_free_node zone_free_node_t;
+typedef struct zone_slab zone_slab_t;
+typedef struct zone zone_t;
+
+struct zone_free_node {
+    zone_free_node_t *next;
+};
+
+struct zone_slab {
+    list_node_t node;
+    zone_t *zone;
+    zone_free_node_t *free;
+    size_t allocated_count;
+    int state;
+};
+
+#define ZONE_SLAB_FREE    0
+#define ZONE_SLAB_PARTIAL 1
+#define ZONE_SLAB_FULL    2
+
+struct zone {
+    list_node_t node;
+    int (*constructor)(zone_t *, void *);
+    int (*destructor)(zone_t *, void *);
+    void *(*evict)(zone_t *);
+    const char *name;
+    list_t free;
+    list_t partial;
+    list_t full;
+    spinlock_t lock;
+    size_t slab_size;
+    size_t size;
+	size_t reserve;
+	size_t free_objects;
+};
+
+/**
+ * @brief initialize and register a zone
+ * @param zone the zone to initalize
+ * @param size size of an object in the zone
+ * @param name the name of the zone (that show up in /sys/kernel/zone/)
+ */
+int zone_init(zone_t *zone, size_t size, const char *name);
+
+/**
+ * @brief destroy and unregister a zone
+ * @param zone the zone to destroy
+ */
+void zone_destroy(zone_t *zone);
+
+void zone_free(void *ptr);
+ATTR_MUST_USE ATTR_MALLOC(zone_free, 1) void *zone_alloc_flags(zone_t *zone, int flags);
+
+ATTR_MUST_USE ATTR_MALLOC(zone_free, 1) static inline void *zone_alloc(zone_t *zone){
+	return zone_alloc_flags(zone, 0);
+}
+
+void zone_debug(zone_t *zone);
+void zone_full_debug(void);
+
+extern list_t zones_list;
+
+#endif

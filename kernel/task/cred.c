@@ -1,8 +1,8 @@
 #include <kernel/cred.h>
-#include <kernel/slab.h>
+#include <kernel/zone.h>
 #include <kernel/process.h>
 
-static slab_cache_t creds_slab;
+static zone_t creds_zone;
 
 static cred_groups_t default_cred_groups = {
 	.ref_count = 1, 
@@ -14,7 +14,7 @@ cred_t default_cred = {
 };
 
 void init_cred(void) {
-	slab_init(&creds_slab, sizeof(cred_t), "creds");
+	zone_init(&creds_zone, sizeof(cred_t), "creds");
 }
 
 void cred_release(cred_t *cred) {
@@ -23,11 +23,11 @@ void cred_release(cred_t *cred) {
 		return;
 	}
 	cred_groups_release(cred->groups);
-	slab_free(cred);
+	zone_free(cred);
 }
 
 cred_t *cred_new(void) {
-	return slab_alloc(&creds_slab);
+	return zone_alloc(&creds_zone);
 }
 
 void cred_copy(cred_t *dest, cred_t *src) {

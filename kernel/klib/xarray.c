@@ -1,11 +1,11 @@
 #include <kernel/assert.h>
-#include <kernel/slab.h>
+#include <kernel/zone.h>
 #include <kernel/string.h>
 #include <kernel/xarray.h>
 
-static slab_cache_t xarray_nodes_slab;
+static zone_t xarray_nodes_zone;
 
-static int xarray_entry_constructor(slab_cache_t *cache, void *data) {
+static int xarray_entry_constructor(zone_t *cache, void *data) {
 	(void)cache;
 	xarray_node_t *node = data;
 	memset(node, 0, sizeof(xarray_node_t));
@@ -58,7 +58,7 @@ static void xarray_entry_destroy(uintptr_t entry) {
 		// so nobody can access it and there are no risk of race condtions
 		xarray_entry_destroy((uintptr_t)node->entries[i]);
 	}
-	slab_free(node);
+	zone_free(node);
 }
 
 void xarray_destroy(xarray_t *xarray) {
@@ -149,7 +149,7 @@ void *xarray_raw_set(xarray_t *xarray, size_t index, void *value) {
 		kassert(current_shift < target_shift);
 
 		while (current_shift < target_shift) {
-			xarray_node_t *node = slab_alloc(&xarray_nodes_slab);
+			xarray_node_t *node = zone_alloc(&xarray_nodes_zone);
 			node->shift         = current_shift;
 			node->entries[0]    = (rcu_ptr_t)current_entry_value;
 			node->full_mask     = previous_is_full ? 0x1 : 0x0;
@@ -201,7 +201,7 @@ void *xarray_raw_set(xarray_t *xarray, size_t index, void *value) {
 	kassert((current_shift % XARRAY_SHIFT_BITS) == 0);
 	while (current_shift >= XARRAY_SHIFT_BITS) {
 		current_shift -= XARRAY_SHIFT_BITS;
-		xarray_node_t *node = slab_alloc(&xarray_nodes_slab);
+		xarray_node_t *node = zone_alloc(&xarray_nodes_zone);
 		node->shift         = current_shift;
 		size_t local_index  = xarray_node_get_local_index(node, index);
 		node->full_mask |= (1ULL << local_index);
@@ -248,7 +248,7 @@ static int xarray_entry_allocate(rcu_ptr_t *entry, size_t min, size_t parent_shi
 			// we need to allocate new substrees so it's not full
 			if (full) *full = 0;
 			// we need to allocate subtrees
-			xarray_node_t *node = slab_alloc(&xarray_nodes_slab);
+			xarray_node_t *node = zone_alloc(&xarray_nodes_zone);
 			node->shift         = parent_shift;
 			xarray_entry_store(entry, xarray_entry_from_node(node));
 			entry = xarray_node_get_entry(node, min);
@@ -292,7 +292,7 @@ static size_t xarray_raw_allocate_from(xarray_t *xarray, size_t start, void *val
 	int child_is_full;
 	if (!xarray_entry_allocate(entry, start, 0, &index, &child_is_full, value)) {
 		// reroot to make place
-		xarray_node_t *new_root = slab_alloc(&xarray_nodes_slab);
+		xarray_node_t *new_root = zone_alloc(&xarray_nodes_zone);
 		new_root->entries[0]    = (rcu_ptr_t)entry_value;
 		new_root->full_mask     = child_is_full ? 0x1 : 0x0;
 		if (xarray_entry_is_value(entry_value)) {
@@ -318,8 +318,8 @@ size_t xarray_allocate_from(xarray_t *xarray, size_t start, void *value) {
 }
 
 void init_xarray(void) {
-	slab_init(&xarray_nodes_slab, sizeof(xarray_node_t), "xarray-nodes");
-	xarray_nodes_slab.constructor = xarray_entry_constructor;
+	zone_init(&xarray_nodes_zone, sizeof(xarray_node_t), "xarray-nodes");
+	xarray_nodes_zone.constructor = xarray_entry_constructor;
 }
 
 /**

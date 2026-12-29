@@ -1,11 +1,11 @@
 #include <kernel/bus.h>
 #include <kernel/devclass.h>
 #include <kernel/kheap.h>
-#include <kernel/slab.h>
+#include <kernel/zone.h>
 #include <errno.h>
 
-static slab_cache_t resources_slab;
-static slab_cache_t devnodes_slab;
+static zone_t resources_zone;
+static zone_t devnodes_zone;
 static devnode_t *root_bus = NULL;
 static list_t drivers;
 list_t devnodes;
@@ -19,8 +19,8 @@ devnode_t *bus_get_root(void) {
 }
 
 void init_bus(void) {
-	slab_init(&resources_slab, sizeof(resource_t), "resources");
-	slab_init(&devnodes_slab, sizeof(devnode_t), "devnodes");
+	zone_init(&resources_zone, sizeof(resource_t), "resources");
+	zone_init(&devnodes_zone, sizeof(devnode_t), "devnodes");
 	init_devclass();
 
 	// create root dev
@@ -30,7 +30,7 @@ void init_bus(void) {
 }
 
 devnode_t *device_allocate(void) {
-	devnode_t *device = slab_alloc(&devnodes_slab);
+	devnode_t *device = zone_alloc(&devnodes_zone);
 	if (!device) return NULL;
 	memset(device, 0, sizeof(devnode_t));
 	return device;
@@ -101,7 +101,7 @@ devnode_t *bus_attach_child(devnode_t *bus, devnode_t *child, const char *name, 
 			list_remove(&devnodes, &child->list_node);
 			child->parent = NULL;
 			mutex_release(&child->mutex);
-			if (is_allocated) slab_free(child);
+			if (is_allocated) zone_free(child);
 			return NULL;
 		}
 		child->unit = unit;
@@ -124,7 +124,7 @@ static void device_free_resource_descs(devnode_t *device) {
 		resource_desc_t *desc = container_of(node, resource_desc_t, node);
 		node = node->next;
 		bus_detach_resource_desc(device, desc);
-		slab_free(desc);
+		zone_free(desc);
 	}
 }
 
@@ -148,7 +148,7 @@ int bus_delete_child(devnode_t *bus, devnode_t *child) {
 	devclass_free_unit(child->devclass, child);
 	list_remove(&devnodes, &child->list_node);
 	list_remove(&bus->children, &child->node);
-	slab_free(child);
+	zone_free(child);
 	return 0;
 }
 

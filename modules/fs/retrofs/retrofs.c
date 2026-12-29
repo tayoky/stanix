@@ -1,12 +1,12 @@
 #include <kernel/module.h>
-#include <kernel/slab.h>
+#include <kernel/zone.h>
 #include <kernel/vfs.h>
 #include <kernel/vmm.h>
 #include <module/retrofs.h>
 
 // retrofs driver, see https://retrorocket.dev/retrofs.html
 
-static slab_cache_t retrofs_inodes_slab;
+static zone_t retrofs_inodes_zone;
 
 static retrofs_inode_t *retrofs_entry2inode(retrofs_superblock_t *superblock, retrofs_directory_entry_t *entry, off_t offset);
 
@@ -220,7 +220,7 @@ static void retrofs_cleanup(vfs_node_t *vnode) {
 	if (S_ISREG(inode->vnode.mode)) {
 		free_cache(inode->cache);
 	}
-	slab_free(inode);
+	zone_free(inode);
 }
 
 static vfs_inode_ops_t retrofs_inode_ops = {
@@ -232,7 +232,7 @@ static vfs_inode_ops_t retrofs_inode_ops = {
 };
 
 static retrofs_inode_t *retrofs_entry2inode(retrofs_superblock_t *retrofs_superblock, retrofs_directory_entry_t *entry, off_t offset) {
-	retrofs_inode_t *inode = slab_alloc(&retrofs_inodes_slab);
+	retrofs_inode_t *inode = zone_alloc(&retrofs_inodes_zone);
 	if (!inode) return NULL;
 	inode->vnode.superblock = &retrofs_superblock->superblock;
 	inode->vnode.atime  = entry->creation_time;
@@ -276,7 +276,7 @@ static int retrofs_mount(vfs_fd_t *source, const char *target, unsigned long fla
 	if (!retrofs_superblock) return -ENOMEM;
 	memset(retrofs_superblock, 0, sizeof(retrofs_superblock_t));
 	
-	retrofs_inode_t *root = slab_alloc(&retrofs_inodes_slab);
+	retrofs_inode_t *root = zone_alloc(&retrofs_inodes_zone);
 	if (!root) {
 		kfree(retrofs_superblock);
 		return -ENOMEM;
@@ -301,7 +301,7 @@ static vfs_filesystem_t retrofs_fs = {
 	.mount = retrofs_mount,
 };
 
-static int retrofs_inode_constructor(slab_cache_t *cache, void *data) {
+static int retrofs_inode_constructor(zone_t *cache, void *data) {
 	(void)cache;
 	retrofs_inode_t *inode = data;
 	memset(inode, 0, sizeof(retrofs_inode_t));
@@ -311,8 +311,8 @@ static int retrofs_inode_constructor(slab_cache_t *cache, void *data) {
 int retrofs_init(int argc, char **argv) {
 	(void)argc;
 	(void)argv;
-	slab_init(&retrofs_inodes_slab, sizeof(retrofs_inode_t), "retrofs-inodes");
-	retrofs_inodes_slab.constructor = retrofs_inode_constructor;
+	zone_init(&retrofs_inodes_zone, sizeof(retrofs_inode_t), "retrofs-inodes");
+	retrofs_inodes_zone.constructor = retrofs_inode_constructor;
 	vfs_register_fs(&retrofs_fs);
 	return 0;
 }
@@ -320,7 +320,7 @@ int retrofs_init(int argc, char **argv) {
 int retrofs_fini(void) {
 	int ret = vfs_unregister_fs(&retrofs_fs);
 	if (ret < 0) return ret;
-	slab_destroy(&retrofs_inodes_slab);
+	zone_destroy(&retrofs_inodes_zone);
 	return 0;
 }
 

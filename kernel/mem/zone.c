@@ -1,0 +1,263 @@
+#include <kernel/print.h>
+#include <kernel/string.h>
+#include <kernel/zone.h>
+#include <kernel/pmm.h>
+#include <kernel/kmem.h>
+#include <kernel/mmu.h>
+#include <kernel/config.h>
+#include <stdbool.h>
+#include <errno.h>
+
+static_kassert(sizeof(zone_slab_t) % 16 == 0);
+
+list_t zones_list;
+
+static bool zone_slab_is_valid_object(zone_slab_t *slab, void *ptr) {
+	zone_t *zone = slab->zone;
+	if ((uintptr_t)ptr < (uintptr_t)slab + sizeof(zone_slab_t)) return false;
+	if ((uintptr_t)ptr >= (uintptr_t)slab + zone->slab_size) return false;
+	if (((uintptr_t)ptr - (uintptr_t)slab - sizeof(zone_slab_t)) % zone->size != 0) return false;
+	return true;
+}
+
+static void zone_calculate_slab_size(zone_t *zone) {
+	// for small object keep small zone size
+	if (zone->size < 1024) {
+		zone->slab_size = PAGE_SIZE;
+		return;
+	}
+
+	size_t best_score = SIZE_MAX;
+	int best_size = PAGE_SIZE * 64;
+	for (int order = 0; order < 6; order++) {
+		size_t size = PAGE_SIZE * (1U << order);
+		size_t usable_size = size - sizeof(zone_t);
+		size_t objects_per_zone = usable_size / zone->size;
+		if (objects_per_zone == 0) continue;
+		size_t used_size = objects_per_zone * zone->size;
+		size_t wasted_size = usable_size - used_size;
+
+		// big sizes need really smaller wasted to be choosed
+		// so we give a penalty based on order
+		size_t penalty = 256 * (order - 1);
+		size_t score = wasted_size + penalty;
+		if (score <= best_score) {
+			best_score = score;
+			best_size = size;
+		}
+	}
+	zone->slab_size = best_size;
+}
+
+static size_t zone_get_objects_per_slab(zone_t *zone) {
+	size_t usable_size = zone->slab_size - sizeof(zone_t);
+	return usable_size / zone->size;
+}
+
+static zone_free_node_t *zone_slab_get_object_at(zone_slab_t *slab, size_t index) {
+	return (zone_free_node_t *)((uintptr_t)slab + sizeof(zone_slab_t) + index * slab->zone->size);
+}
+
+static zone_slab_t *zone_new_slab(zone_t *zone, int flags) {
+	zone_slab_t *slab = kmem_alloc_flags(zone->slab_size, flags);
+	if (!zone) return NULL;
+	memset(zone, 0, sizeof(zone_t));
+	slab->zone = zone;
+	slab->state = ZONE_SLAB_FREE;
+	for (size_t offset = 0; offset < zone->slab_size; offset += PAGE_SIZE) {
+		uintptr_t page = mmu_virt2phys((char*)zone + offset);
+		pmm_page_info(page)->private = zone;
+	}
+
+	// init the free list
+	size_t objects_count = (zone->slab_size - sizeof(zone_t)) / zone->size;
+	for (size_t i=0; i < zone_get_objects_per_slab(zone); i++) {
+		zone_free_node_t *current = zone_slab_get_object_at(slab, i);
+		if (i == objects_count - 1) {
+			// this is the last element
+			current->next = NULL;
+		} else {
+			zone_free_node_t *next = zone_slab_get_object_at(slab, i + 1);
+			current->next = next;
+		}
+	}
+	slab->free = zone_slab_get_object_at(slab, 0);
+	return slab;
+}
+
+static void zone_slab_free(zone_slab_t *slab) {
+	kmem_free(slab, slab->zone->slab_size);
+}
+
+static list_t *zone_get_list(zone_t *zone, int state) {
+	switch (state) {
+	case ZONE_SLAB_FREE:
+		return &zone->free;
+	case ZONE_SLAB_PARTIAL:
+		return &zone->partial;
+	case ZONE_SLAB_FULL:
+		return &zone->full;
+	default:
+		__builtin_unreachable();
+	}
+}
+
+static void zone_slab_remove_from_list(zone_slab_t *slab) {
+	list_t *list = zone_get_list(slab->zone, slab->state);
+	list_remove(list, &slab->node);
+}
+
+static void zone_slab_add_to_list(zone_slab_t *slab, int state) {
+	list_t *list = zone_get_list(slab->zone, state);
+	slab->state = state;
+	list_prepend(list, &slab->node);
+}
+
+static void zone_free_slabs_list(list_t *list) {
+	while (!list_is_empty(list)) {
+		zone_slab_t *slab = container_of(list->first_node, zone_slab_t, node);
+		zone_slab_remove_from_list(slab);
+		zone_slab_free(slab);
+	}
+}
+
+int zone_init(zone_t *zone, size_t size, const char *name) {
+	// round size to multiple of 16
+	if (size % 16 != 0) {
+		size += 16 - (size % 16);
+	}
+	if (size > PAGE_SIZE - sizeof(zone_t)) return -EINVAL;
+	
+	memset(zone, 0, sizeof(zone_t));
+	zone->name = name;
+	zone->size = size;
+	zone_calculate_slab_size(zone);
+	list_append(&zones_list, &zone->node);
+	kdebugf("initialized zone slab_size=%zu name='%s'\n", zone->slab_size, name);
+	return 0;
+}
+
+void zone_destroy(zone_t *zone) {
+	// every object must be freed
+	int irq_save = spinlock_acquire_irq(&zone->lock);
+	kassert(list_is_empty(&zone->full));
+	kassert(list_is_empty(&zone->partial));
+	list_remove(&zones_list, &zone->node);
+	spinlock_release_irq(&zone->lock, irq_save);
+	zone_free_slabs_list(&zone->free);
+}
+
+void *zone_alloc_flags(zone_t *zone, int flags) {
+	int irq_save = spinlock_acquire_irq(&zone->lock);
+	zone_slab_t *slab = NULL;
+	if (!list_is_empty(&zone->partial)) {
+		slab = container_of(zone->partial.first_node, zone_slab_t, node);
+	} else if (!list_is_empty(&zone->free)) {
+		slab = container_of(zone->free.first_node, zone_slab_t, node);
+		zone_slab_remove_from_list(slab);
+		zone_slab_add_to_list(slab, ZONE_SLAB_PARTIAL);
+	} else {
+		// we need to create a new slab
+		spinlock_release_irq(&zone->lock, irq_save);
+		slab = zone_new_slab(zone, flags);
+		if (!slab) return NULL;
+		irq_save = spinlock_acquire_irq(&zone->lock);
+		zone_slab_add_to_list(slab, ZONE_SLAB_PARTIAL);
+	}
+
+	zone_free_node_t *node = slab->free;
+	kdebugf("allocate node=%p node->next=%p slab=%p phys=%p zone='%s'\n", node, node->next, slab, mmu_virt2phys(slab), zone->name);
+	kassert(zone_slab_is_valid_object(slab, node));
+	slab->free = node->next;
+	slab->allocated_count++;
+	kassert(!node->next || zone_slab_is_valid_object(slab, node->next));
+
+	if (!slab->free) {
+		// the slab is full
+		zone_slab_remove_from_list(slab);
+		zone_slab_add_to_list(slab, ZONE_SLAB_FULL);
+	}
+	spinlock_release_irq(&zone->lock, irq_save);
+	
+#ifdef ENABLE_POISON
+	memset(node, 0xaa, zone->size);
+#endif
+
+	if (zone->constructor) {
+		zone->constructor(zone, node);
+	}
+
+	return node;
+}
+
+void zone_free(void *ptr) {
+	if (!ptr) return;
+	uintptr_t page = PAGE_ALIGN_DOWN(mmu_virt2phys(ptr));
+	zone_slab_t *slab = pmm_page_info(page)->private;
+	zone_t *zone = slab->zone;
+	kassert(zone_slab_is_valid_object(slab, ptr));
+
+	if (zone->destructor) {
+		zone->destructor(zone, ptr);
+	}
+
+	int irq_save = spinlock_acquire_irq(&zone->lock);
+
+#ifdef ENABLE_POISON
+	memset(ptr, 0xdd, zone->size);
+#endif
+
+	// add the object to the list of free slot
+	zone_free_node_t *node = ptr;
+	node->next = slab->free;
+	slab->free = node;
+	kdebugf("freeing  node=%p node->next=%p slab=%p phys=%p zone='%s'\n", node, node->next, slab, mmu_virt2phys(slab), zone->name);
+	kassert(!node->next || zone_slab_is_valid_object(slab, node->next));
+
+	slab->allocated_count--;
+	if (slab->allocated_count == 0) {
+		zone_slab_remove_from_list(slab);
+		slab->state = ZONE_SLAB_FREE;
+		// FIXME : don't free
+		zone_slab_free(slab);
+	} else if (slab->state == ZONE_SLAB_FULL) {
+		// it's not full anymore
+		zone_slab_remove_from_list(slab);
+		zone_slab_add_to_list(slab, ZONE_SLAB_PARTIAL);
+	}
+
+	spinlock_release_irq(&zone->lock, irq_save);
+}
+
+static void zone_free_node_debug(zone_free_node_t *node) {
+	kdebugf("\tnode=%p node->next=%p\n", node, node->next);
+}
+
+static void zone_slab_debug(zone_slab_t *slab) {
+	kdebugf("slab=%p phys=%p allocated_count=%zu\n", slab, mmu_virt2phys(slab), slab->allocated_count);
+	for (zone_free_node_t *node = slab->free; node; node = node->next) {
+		zone_free_node_debug(node);
+	}
+}
+
+static void zone_slabs_list_debug(list_t *list, const char *name) {
+	kdebugf("%s:\n", name);
+	list_foreach (node, list) {
+		zone_slab_t *slab = container_of(node, zone_slab_t, node);
+		zone_slab_debug(slab);
+	}
+}
+
+void zone_debug(zone_t *zone) {
+	kdebugf("zone='%s' size=%zu slab_size=%zu\n", zone->name, zone->size, zone->slab_size);
+	zone_slabs_list_debug(&zone->free,    "free slabs");
+	zone_slabs_list_debug(&zone->partial, "partial slabs");
+	zone_slabs_list_debug(&zone->full,    "full slabs");
+}
+
+void zone_full_debug(void) {
+	list_foreach (node, &zones_list) {
+		zone_t *zone = container_of(node, zone_t, node);
+		zone_debug(zone);
+	}
+}

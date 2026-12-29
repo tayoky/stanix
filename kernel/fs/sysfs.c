@@ -6,13 +6,13 @@
 #include <kernel/pmm.h>
 #include <kernel/cache.h>
 #include <kernel/print.h>
-#include <kernel/slab.h>
+#include <kernel/zone.h>
 #include <kernel/string.h>
 #include <kernel/sysfs.h>
 #include <kernel/vfs.h>
 #include <errno.h>
 
-static slab_cache_t sysfs_inodes_cache;
+static zone_t sysfs_inodes_cache;
 static vfs_inode_ops_t sysfs_inode_ops;
 static vfs_fd_ops_t sysfs_fd_ops;
 
@@ -24,8 +24,8 @@ static vfs_fd_ops_t sysfs_fd_ops;
 #define INODE_DEVNODE_CHILDREN 6
 #define INODE_DEVNODE_INFO     7
 #define INODE_KERNEL_DIR       8
-#define INODE_SLAB_DIR         9
-#define INODE_SLAB             10
+#define INODE_ZONE_DIR         9
+#define INODE_ZONE             10
 #define INODE_RMAN_DIR         11
 #define INODE_RMAN             12
 #define INODE_KCMDLINE         13
@@ -54,14 +54,14 @@ static static_entry_t devnode_entries[] = {
 };
 
 static static_entry_t kernel_entries[] = {
-	ENTRY(S_IFDIR, INODE_SLAB_DIR,    "slab"),
+	ENTRY(S_IFDIR, INODE_ZONE_DIR,    "zone"),
 	ENTRY(S_IFDIR, INODE_RMAN_DIR,    "rman"),
 	ENTRY(S_IFREG, INODE_KCMDLINE,    "cmdline"),
 	ENTRY(S_IFREG, INODE_KERNEL_FILE, "file"),
 };
 
 static sysfs_inode_t *sysfs_new_inode(int type, void *ptr, mode_t mode) {
-	sysfs_inode_t *inode = slab_alloc(&sysfs_inodes_cache);
+	sysfs_inode_t *inode = zone_alloc(&sysfs_inodes_cache);
 	if (!inode) return NULL;
 	memset(inode, 0, sizeof(sysfs_inode_t));
 	inode->vnode.ref_count = 1;
@@ -143,11 +143,11 @@ static int sysfs_lookup(vfs_node_t *vnode, vfs_dentry_t *dentry) {
 	case INODE_KERNEL_DIR:
 		child_inode = sysfs_static_entries_lookup(kernel_entries, arraylen(kernel_entries), dentry->name, inode->ptr);
 		break;
-	case INODE_SLAB_DIR:
-		foreach (node, slab_get_list()) {
-			slab_cache_t *slab = container_of(node, slab_cache_t, node);
-			if (!strcmp(slab->name, dentry->name)) {
-				child_inode = sysfs_new_inode(INODE_SLAB, slab, S_IFREG);
+	case INODE_ZONE_DIR:
+		foreach (node, &zones_list) {
+			zone_t *zone = container_of(node, zone_t, node);
+			if (!strcmp(zone->name, dentry->name)) {
+				child_inode = sysfs_new_inode(INODE_ZONE, zone, S_IFREG);
 				break;
 			}
 		}
@@ -215,14 +215,14 @@ static int sysfs_readdir(vfs_node_t *vnode, unsigned long index, struct dirent *
 		return -ENOENT;
 	case INODE_KERNEL_DIR:
 		return sysfs_static_entries_readdir(kernel_entries, arraylen(kernel_entries), index, dirent);
-	case INODE_SLAB_DIR:
-		foreach (node, slab_get_list()) {
+	case INODE_ZONE_DIR:
+		foreach (node, &zones_list) {
 			if (index != 0) {
 				index--;
 				continue;
 			}
-			slab_cache_t *slab = container_of(node, slab_cache_t, node);
-			strcpy(dirent->d_name, slab->name);
+			zone_t *zone = container_of(node, zone_t, node);
+			strcpy(dirent->d_name, zone->name);
 			dirent->d_type = DT_REG;
 			return 0;
 		}
@@ -251,21 +251,21 @@ static int sysfs_open(vfs_fd_t *fd) {
 
 static void sysfs_cleanup(vfs_node_t *vnode) {
 	sysfs_inode_t *inode = container_of(vnode, sysfs_inode_t, vnode);
-	slab_free(inode);
+	zone_free(inode);
 }
 
 static ssize_t sysfs_read(vfs_fd_t *fd, void *buf, off_t offset, size_t count) {
 	sysfs_inode_t *inode = container_of(fd->inode, sysfs_inode_t, vnode);
 	char str[4096];
 	switch (inode->type) {
-	case INODE_SLAB:;
-		slab_cache_t *slab = inode->ptr;
+	case INODE_ZONE:;
+		zone_t *zone = inode->ptr;
 		sprintf(str, "object size : %ld\n"
 					 "free count : %zu\n"
 					 "partial count : %zu\n"
 					 "full count : %zu\n",
-				slab->size, slab->free.node_count,
-				slab->partial.node_count, slab->full.node_count);
+				zone->size, zone->free.node_count,
+				zone->partial.node_count, zone->full.node_count);
 		break;
 	case INODE_RMAN:;
 		rman_t *rman = inode->ptr;
@@ -351,7 +351,7 @@ static vfs_filesystem_t sysfs_filesystem = {
 
 void init_sysfs(void) {
 	kstatusf("init sysfs ...");
-	slab_init(&sysfs_inodes_cache, sizeof(sysfs_inode_t), "sysfs-nodes");
+	zone_init(&sysfs_inodes_cache, sizeof(sysfs_inode_t), "sysfs-nodes");
 	vfs_register_fs(&sysfs_filesystem);
 	kok();
 }

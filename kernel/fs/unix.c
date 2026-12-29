@@ -3,7 +3,7 @@
 #include <kernel/kheap.h>
 #include <kernel/string.h>
 #include <kernel/print.h>
-#include <kernel/slab.h>
+#include <kernel/zone.h>
 #include <kernel/scheduler.h>
 #include <kernel/ringbuf.h>
 #include <kernel/xarray.h>
@@ -14,7 +14,7 @@
 #define QUEUE_SIZE 4096
 
 static socket_domain_t unix_domain;
-static slab_cache_t unix_sockets_slab;
+static zone_t unix_sockets_zone;
 static xarray_t unix_binding;
 static socket_t *unix_create(int type, int protocol);
 
@@ -237,7 +237,7 @@ static socket_t *unix_create(int type, int protocol) {
 	(void)protocol;
 	if (type > SOCK_SEQPACKET) return NULL;
 
-	unix_socket_t *socket = slab_alloc(&unix_sockets_slab);
+	unix_socket_t *socket = zone_alloc(&unix_sockets_zone);
 	if (!socket) return NULL;
 	memset(socket, 0, sizeof(unix_socket_t));
 	socket->socket.type     = type;
@@ -264,6 +264,6 @@ static socket_domain_t unix_domain = {
 };
 
 void init_unix_socket(void) {
-	slab_init(&unix_sockets_slab, sizeof(unix_socket_t), "unix-sockets");
+	zone_init(&unix_sockets_zone, sizeof(unix_socket_t), "unix-sockets");
 	socket_register_domain(&unix_domain);
 }

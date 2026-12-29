@@ -2,25 +2,25 @@
 #include <kernel/irq.h>
 #include <kernel/list.h>
 #include <kernel/resource.h>
-#include <kernel/slab.h>
+#include <kernel/zone.h>
 #include <kernel/string.h>
 
 // the original idea of rman comes from FreeBSD
 
-static slab_cache_t resources_slab;
-static slab_cache_t resource_descs_slab;
-static slab_cache_t rman_segs_slab;
+static zone_t resources_zone;
+static zone_t resource_descs_zone;
+static zone_t rman_segs_zone;
 list_t rmans_list;
 
 void init_resource(void) {
-	slab_init(&resources_slab, sizeof(resource_t), "resources");
-	slab_init(&resource_descs_slab, sizeof(resource_desc_t), "resource-descs");
-	slab_init(&rman_segs_slab, sizeof(rman_seg_t), "rman-segs");
+	zone_init(&resources_zone, sizeof(resource_t), "resources");
+	zone_init(&resource_descs_zone, sizeof(resource_desc_t), "resource-descs");
+	zone_init(&rman_segs_zone, sizeof(rman_seg_t), "rman-segs");
 	list_init(&rmans_list);
 }
 
 resource_t *resource_allocate(devnode_t *devnode, size_t start, size_t size, int flags, int rid) {
-	resource_t *resource = slab_alloc(&resources_slab);
+	resource_t *resource = zone_alloc(&resources_zone);
 	if (!resource) return NULL;
 	memset(resource, 0, sizeof(resource_t));
 	resource->flags = flags;
@@ -33,7 +33,7 @@ resource_t *resource_allocate(devnode_t *devnode, size_t start, size_t size, int
 
 void resource_free(devnode_t *devnode, resource_t *resource) {
 	bus_detach_resource(devnode, resource);
-	slab_free(resource);
+	zone_free(resource);
 }
 
 irq_t *resource_get_irq(resource_t *resource, size_t index) {
@@ -53,7 +53,7 @@ void resource_unregister_indexed_handler(resource_t *resource, size_t index, voi
 }
 
 resource_desc_t *resource_desc_allocate(resource_request_t *request, int rid) {
-	resource_desc_t *resource_desc = slab_alloc(&resource_descs_slab);
+	resource_desc_t *resource_desc = zone_alloc(&resource_descs_zone);
 	if (!resource_desc) return NULL;
 	memset(resource_desc, 0, sizeof(resource_desc_t));
 	if (request) {
@@ -65,7 +65,7 @@ resource_desc_t *resource_desc_allocate(resource_request_t *request, int rid) {
 }
 
 static rman_seg_t *rman_allocate_seg(size_t start, size_t size) {
-	rman_seg_t *seg = slab_alloc(&rman_segs_slab);
+	rman_seg_t *seg = zone_alloc(&rman_segs_zone);
 	if (!seg) return NULL;
 	memset(seg, 0, sizeof(rman_seg_t));
 	seg->start = start;
@@ -109,7 +109,7 @@ void rman_destroy(rman_t *rman) {
 		kassert(!rman_seg_is_allocated(seg));
 
 		list_remove(&rman->segs, &seg->node);
-		slab_free(seg);
+		zone_free(seg);
 	}
 }
 
@@ -121,7 +121,7 @@ static void rman_merge(rman_t *rman, rman_seg_t *seg) {
 			list_remove(&rman->segs, &prev_seg->node);
 			seg->start = prev_seg->start;
 			seg->size += prev_seg->size;
-			slab_free(prev_seg);
+			zone_free(prev_seg);
 		}
 	}
 
@@ -131,7 +131,7 @@ static void rman_merge(rman_t *rman, rman_seg_t *seg) {
 		if (seg->start + seg->size == next_seg->start && !rman_seg_is_allocated(next_seg)) {
 			list_remove(&rman->segs, &next_seg->node);
 			seg->size += next_seg->size;
-			slab_free(next_seg);
+			zone_free(next_seg);
 		}
 	}
 }

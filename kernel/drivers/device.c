@@ -2,7 +2,7 @@
 #include <kernel/device.h>
 #include <kernel/tmpfs.h>
 #include <kernel/print.h>
-#include <kernel/slab.h>
+#include <kernel/zone.h>
 #include <kernel/devclass.h>
 #include <kernel/bus.h>
 #include <errno.h>
@@ -133,7 +133,7 @@ vfs_fd_t *device_open(device_t *device, long flags) {
 	fd->private = device_ref(device);
 	if (fd->ops->open) {
 		if (fd->ops->open(fd) < 0) {
-			slab_free(fd);
+			zone_free(fd);
 			return NULL;
 		}
 	}

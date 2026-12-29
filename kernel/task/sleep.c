@@ -3,13 +3,13 @@
 #include <kernel/scheduler.h>
 #include <kernel/spinlock.h>
 #include <kernel/print.h>
-#include <kernel/slab.h>
+#include <kernel/zone.h>
 #include <errno.h>
 
-static slab_cache_t sleep_nodes_slab;
+static zone_t sleep_nodes_zone;
 
 void init_sleep(void) {
-	slab_init(&sleep_nodes_slab, sizeof(sleep_queue_node_t), "sleep-queue-nodes");
+	zone_init(&sleep_nodes_zone, sizeof(sleep_queue_node_t), "sleep-queue-nodes");
 }
 
 void sleep_add_timeout(struct timespec *wakeup_time) {
@@ -77,7 +77,7 @@ int nano_sleep(long nano_seconds) {
 
 
 void sleep_add_to_queue_unlocked(sleep_queue_t *queue) {
-	sleep_queue_node_t *node = slab_alloc(&sleep_nodes_slab);
+	sleep_queue_node_t *node = zone_alloc(&sleep_nodes_zone);
 	node->task = get_current_task();
 	list_append(&queue->waiters, &node->node);
 }
@@ -95,7 +95,7 @@ void sleep_remove_from_queue(sleep_queue_t *queue) {
 		if (node->task != get_current_task()) continue;
 		list_remove(&queue->waiters, &node->node);
 		spinlock_release_irq(&queue->lock, irq_save);
-		slab_free(node);
+		zone_free(node);
 		return;
 	}
 	spinlock_release_irq(&queue->lock, irq_save);
@@ -132,7 +132,7 @@ void wakeup_queue(sleep_queue_t *queue, size_t count) {
 		current = current->next;
 		list_remove(&queue->waiters, &node->node);
 		unblock_task(node->task);
-		slab_free(node);
+		zone_free(node);
 
 		if (count) {
 			if (--count == 0)break;
