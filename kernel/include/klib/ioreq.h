@@ -31,7 +31,8 @@ struct ioreq_ops {
 };
 
 struct ioreq_queue {
-	list_t pendings;
+	spinlock_t lock;
+	list_t pendings ATTR_GUARDED_BY(&lock);
 };
 
 static inline ioreq_t *ioreq_ref(ioreq_t *ioreq) {
@@ -79,7 +80,9 @@ void ioreq_finish(ioreq_t *ioreq, int ret);
 
 static inline void ioreq_queue(ioreq_t *ioreq, ioreq_queue_t *queue) {
 	ioreq->queue = ioreq;
+	spinlock_acquire(&queue->lock);
 	list_append(&queue->pendings, &ioreq->node);
+	spinlock_release(&queue->lock);
 }
 
 void ioreq_queue_submit_pending(ioreq_queue_t *queue);

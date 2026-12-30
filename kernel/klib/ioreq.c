@@ -54,19 +54,24 @@ void ioreq_finish(ioreq_t *ioreq, int ret) {
 
 // TODO : should we submit multiple even on success ?
 void ioreq_queue_submit_pending(ioreq_queue_t *queue) {
-	for (;;) {
-		if (list_is_empty(&queue->pendings)) return;
+	spinlock_acquire(&queue->lock);
+	while (!list_is_empty(&queue->pendings)) {
 		ioreq_t *ioreq = container_of(queue->pendings.first, ioreq_t, node);
 		list_remove(&queue->pendings, &ioreq->node);
-			if (!ioreq->ops || !ioreq->ops->submit) {
+		spinlock_release(&queue->lock);
+		if (!ioreq->ops || !ioreq->ops->submit) {
 			ioreq_finish(ioreq, -EOPNOTSUPP);
+			spinlock_acquire(&queue->lock);
 			continue;
 		}
 		int ret = ioreq->ops->submit(ioreq);
 		if (ret < 0) {
 			ioreq_finish(ioreq, ret);
+			spinlock_acquire(&queue->lock);
 			continue;
 		}
+		spinlock_acquire(&queue->lock);
 		break;
 	}
+	spinlock_release(&queue->lock);
 }

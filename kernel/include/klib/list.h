@@ -14,7 +14,6 @@ typedef struct list_node {
 typedef struct list {
 	list_node_t *first;
 	list_node_t *last;
-	spinlock_t lock;
 } list_t;
 
 void list_init(list_t *list);
