@@ -10,13 +10,15 @@
 static zone_t resources_zone;
 static zone_t resource_descs_zone;
 static zone_t rman_segs_zone;
-list_t rmans_list;
+mutex_t rmans_list_lock;
+list_t rmans_list ATTR_GUARDED_BY(&rmans_list_lock);
 
 void init_resource(void) {
 	zone_init(&resources_zone, sizeof(resource_t), "resources");
 	zone_init(&resource_descs_zone, sizeof(resource_desc_t), "resource-descs");
 	zone_init(&rman_segs_zone, sizeof(rman_seg_t), "rman-segs");
 	list_init(&rmans_list);
+	mutex_init(&rmans_list_lock);
 }
 
 resource_t *resource_allocate(devnode_t *devnode, size_t start, size_t size, int flags, int rid) {
@@ -99,11 +101,15 @@ void rman_init(rman_t *rman, int type, const char *name) {
 	mutex_init(&rman->mutex);
 	rman->type = type;
 	rman->name = name;
+	mutex_acquire(&rmans_list_lock);
 	list_append(&rmans_list, &rman->node);
+	mutex_release(&rmans_list_lock);
 }
 
 void rman_destroy(rman_t *rman) {
+	mutex_acquire(&rmans_list_lock);
 	list_remove(&rmans_list, &rman->node);
+	mutex_release(&rmans_list_lock);
 	list_node_t *node = rman->segs.first_node;
 	while (node) {
 		rman_seg_t *seg = container_of(node, rman_seg_t, node);

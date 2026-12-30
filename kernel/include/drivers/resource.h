@@ -213,6 +213,7 @@ static inline void resource_write32(resource_t *resource, uint16_t index, uint32
 	}
 }
 
+extern mutex_t rmans_list_lock;
 extern list_t rmans_list;
 
 #endif

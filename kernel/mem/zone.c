@@ -149,18 +149,22 @@ int zone_init(zone_t *zone, size_t size, const char *name) {
 	zone->name = name;
 	zone->size = size;
 	zone_calculate_slab_size(zone);
+	mutex_acquire(&zones_list_lock);
 	list_append(&zones_list, &zone->node);
 	kdebugf("initialized zone slab_size=%zu name='%s'\n", zone->slab_size, zone->name);
+	mutex_release(&zones_list_lock);
 	return 0;
 }
 
 void zone_destroy(zone_t *zone) {
+	mutex_acquire(&zones_list_lock);
 	// every object must be freed
 	int irq_save = spinlock_acquire_irq(&zone->lock);
 	kassert(list_is_empty(&zone->full));
 	kassert(list_is_empty(&zone->partial));
 	list_remove(&zones_list, &zone->node);
 	spinlock_release_irq(&zone->lock, irq_save);
+	mutex_release(&zones_list_lock);
 	zone_free_slabs_list(&zone->free);
 }
 

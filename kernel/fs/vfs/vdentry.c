@@ -7,9 +7,9 @@
 // the absolute root
 vfs_dentry_t *root;
 
-static list_t dentries_lru;
-static spinlock_t lru_lock;
-static zone_t dentries_zone;
+static spinlock_t vfs_dentries_lru_lock;
+static list_t vfs_dentries_lru ATTR_GUARDED_BY(&vfs_dentries_lru_lock);
+static zone_t vfs_dentries_zone;
 
 void vfs_dentry_add(vfs_dentry_t *parent, vfs_dentry_t *child) {
 	// child hold a ref to the parent
@@ -42,29 +42,29 @@ static int dentry_destructor(zone_t *cache, void *data) {
 
 static void *dentry_evict(zone_t *cache) {
 	(void)cache;
-	if (!dentries_lru.first_node) return NULL;
-	vfs_dentry_t *dentry = container_of(dentries_lru.first_node, vfs_dentry_t, lru_node);
-	list_remove(&dentries_lru, &dentry->lru_node);
+	if (!vfs_dentries_lru.first_node) return NULL;
+	vfs_dentry_t *dentry = container_of(vfs_dentries_lru.first_node, vfs_dentry_t, lru_node);
+	list_remove(&vfs_dentries_lru, &dentry->lru_node);
 	return dentry;
 }
 
 static void vfs_dentry_add_lru(vfs_dentry_t *dentry) {
-	spinlock_assert_acquired(&lru_lock);
-	list_append(&dentries_lru, &dentry->lru_node);
+	spinlock_assert_acquired(&vfs_dentries_lru_lock);
+	list_append(&vfs_dentries_lru, &dentry->lru_node);
 }
 
 static void vfs_dentry_remove_lru(vfs_dentry_t *dentry) {
-	spinlock_assert_acquired(&lru_lock);
-	list_remove(&dentries_lru, &dentry->lru_node);
+	spinlock_assert_acquired(&vfs_dentries_lru_lock);
+	list_remove(&vfs_dentries_lru, &dentry->lru_node);
 }
 
 void init_vfs_dentry(void) {
-	zone_init(&dentries_zone, sizeof(vfs_dentry_t), "vfs-dentries");
-	dentries_zone.constructor = dentry_constructor;
-	dentries_zone.destructor  = dentry_destructor;
-	dentries_zone.evict       = dentry_evict;
+	zone_init(&vfs_dentries_zone, sizeof(vfs_dentry_t), "vfs-dentries");
+	vfs_dentries_zone.constructor = dentry_constructor;
+	vfs_dentries_zone.destructor  = dentry_destructor;
+	vfs_dentries_zone.evict       = dentry_evict;
 
-	root            = zone_alloc(&dentries_zone);
+	root            = zone_alloc(&vfs_dentries_zone);
 	root->ref_count = 1;
 	strcpy(root->name, "[root]");
 }
@@ -94,16 +94,16 @@ void vfs_dentry_release(vfs_dentry_t *dentry) {
 				rculist_release_write(&parent->children);
 			}
 			dentry->parent = NULL;
-			zone_free(&dentries_zone, dentry);
+			zone_free(&vfs_dentries_zone, dentry);
 			dentry = parent;
 			continue;
 		}
 
 		if (ref_count_dec(&dentry->ref_count) == 1) {
 			// this was the last ref, we can cache
-			spinlock_acquire(&lru_lock);
+			spinlock_acquire(&vfs_dentries_lru_lock);
 			vfs_dentry_add_lru(dentry);
-			spinlock_release(&lru_lock);
+			spinlock_release(&vfs_dentries_lru_lock);
 		}
 		if (parent) rculist_release_write(&parent->children);
 		return;
@@ -181,12 +181,12 @@ error:
 		child_entry = vfs_dentry_follow_mount_points(child_entry);
 
 		if (!vfs_dentry_ref_if_not_zero(child_entry)) {
-			spinlock_acquire(&lru_lock);
+			spinlock_acquire(&vfs_dentries_lru_lock);
 			if (!vfs_dentry_ref_if_not_zero(child_entry)) {
 				vfs_dentry_remove_lru(child_entry);
 				vfs_dentry_ref(child_entry);
 			}
-			spinlock_release(&lru_lock);
+			spinlock_release(&vfs_dentries_lru_lock);
 		}
 		
 		rculist_release_read(&entry->children);
@@ -218,12 +218,12 @@ error:
 	if (old_entry) {
 		old_entry = vfs_dentry_follow_mount_points(old_entry);
 		if (!vfs_dentry_ref_if_not_zero(old_entry)) {
-			spinlock_acquire(&lru_lock);
+			spinlock_acquire(&vfs_dentries_lru_lock);
 			if (!vfs_dentry_ref_if_not_zero(old_entry)) {
 				vfs_dentry_remove_lru(old_entry);
 				vfs_dentry_ref(old_entry);
 			}
-			spinlock_release(&lru_lock);
+			spinlock_release(&vfs_dentries_lru_lock);
 		}
 		rculist_release_write(&entry->children);
 		vfs_node_release_read(entry->inode);
@@ -408,7 +408,7 @@ vfs_dentry_t *vfs_get_dentry_parent_at(vfs_dentry_t *at, const char *path, char 
 }
 
 vfs_dentry_t *vfs_dentry_allocate(void) {
-	return zone_alloc(&dentries_zone);
+	return zone_alloc(&vfs_dentries_zone);
 }
 
 void vfs_set_root(vfs_dentry_t *dentry) {

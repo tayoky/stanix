@@ -16,9 +16,10 @@
 #include <stddef.h>
 
 static zone_t mount_points_zone;
-static list_t fs_types;
 static list_t superblocks;
 
+static rwsem_t vfs_filesystems_lock;
+static list_t vfs_filesystems ATTR_GUARDED_BY(&vfs_filesystems_lock);
 static mutex_t mount_lock;
 
 void init_vfs(void) {
@@ -26,18 +27,23 @@ void init_vfs(void) {
 	init_vfs_fd();
 	init_vfs_dentry();
 	zone_init(&mount_points_zone, sizeof(vfs_mount_point_t), "vfs-mount-points");
-	list_init(&fs_types);
+	list_init(&vfs_filesystems);
 	list_init(&superblocks);
+	rwsem_init(&vfs_filesystems_lock);
 	kok();
 }
 
 void vfs_register_fs(vfs_filesystem_t *fs) {
-	list_append(&fs_types, &fs->node);
+	rwsem_acquire_write(&vfs_filesystems_lock);
+	list_append(&vfs_filesystems, &fs->node);
+	rwsem_release_write(&vfs_filesystems_lock);
 }
 
 int vfs_unregister_fs(vfs_filesystem_t *fs) {
-	list_remove(&fs_types, &fs->node);
+	rwsem_acquire_write(&vfs_filesystems_lock);
+	list_remove(&vfs_filesystems, &fs->node);
 	// TODO : check if in use
+	rwsem_release_write(&vfs_filesystems_lock);
 	return 0;
 }
 
@@ -88,7 +94,8 @@ int vfs_auto_mount(const char *source, const char *target, const char *filesyste
 
 	vfs_filesystem_t *best = NULL;
 	int best_score = 0;
-	foreach (node, &fs_types) {
+	rwsem_acquire_read(&vfs_filesystems_lock);
+	foreach (node, &vfs_filesystems) {
 		vfs_filesystem_t *fs = container_of(node, vfs_filesystem_t, node);
 		if (mountflags & MS_AUTO) {
 			if (!fs->probe) continue;
@@ -107,11 +114,13 @@ int vfs_auto_mount(const char *source, const char *target, const char *filesyste
 
 
 	if (!best || !best->mount) {
+		rwsem_release_read(&vfs_filesystems_lock);
 		vfs_close(src);
 		return -ENODEV;
 	}
 
 	int ret = best->mount(src, target, mountflags, data, &superblock);
+	rwsem_release_read(&vfs_filesystems_lock);
 	vfs_close(src);
 	if (!superblock) return ret;
 

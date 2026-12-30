@@ -155,6 +155,7 @@ static int sysfs_lookup(vfs_node_t *vnode, vfs_dentry_t *dentry) {
 		mutex_release(&zones_list_lock);
 		break;
 	case INODE_RMAN_DIR:
+		mutex_acquire(&rmans_list_lock);
 		foreach (node, &rmans_list) {
 			rman_t *rman = container_of(node, rman_t, node);
 			if (!strcmp(rman->name, dentry->name)) {
@@ -162,6 +163,7 @@ static int sysfs_lookup(vfs_node_t *vnode, vfs_dentry_t *dentry) {
 				break;
 			}
 		}
+		mutex_release(&rmans_list_lock);
 		break;
 	}
 	if (child_inode) {
@@ -233,6 +235,7 @@ static int sysfs_readdir(vfs_node_t *vnode, unsigned long index, struct dirent *
 		mutex_release(&zones_list_lock);
 		return -ENOENT;
 	case INODE_RMAN_DIR:
+		mutex_acquire(&rmans_list_lock);
 		foreach (node, &rmans_list) {
 			if (index != 0) {
 				index--;
@@ -240,9 +243,11 @@ static int sysfs_readdir(vfs_node_t *vnode, unsigned long index, struct dirent *
 			}
 			rman_t *rman = container_of(node, rman_t, node);
 			strcpy(dirent->d_name, rman->name);
+			mutex_release(&rmans_list_lock);
 			dirent->d_type = DT_REG;
 			return 0;
 		}
+		mutex_release(&rmans_list_lock);
 		return -ENOENT;
 	default:
 		return -ENOSYS;
