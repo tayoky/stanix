@@ -127,7 +127,7 @@ static void setup_ps2_dev(devnode_t *bus, int port) {
 	ps2_add_device(bus, &ports[port - 1]);
 }
 
-static int i8042_probe(devnode_t *devnode) {
+static int i8042_attach(devnode_t *devnode) {
 
 	// disable everything
 	i8042_send_command(I8042_DISABLE_PORT1);
@@ -222,7 +222,7 @@ static ps2_driver_t i8042_driver = {
 	.driver = {
 		.name = "i8042",
 		.device_name = "ps2",
-		.probe = i8042_probe,
+		.attach = i8042_attach,
 		.buses = BUSES("root"),
 	},
 	.send = i8042_device_send,

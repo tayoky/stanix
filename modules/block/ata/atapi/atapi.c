@@ -13,12 +13,12 @@ typedef struct atapi_disk {
 	size_t packet_length;
 } atapi_disk_t;
 
-static int atapi_check(devnode_t *devnode) {
+static int atapi_probe(devnode_t *devnode) {
 	ata_device_t *device = container_of(devnode, ata_device_t, devnode);
 	return device->signature == ATAPI_SIG;
 }
 
-static int atapi_probe(devnode_t *devnode) {
+static int atapi_attach(devnode_t *devnode) {
 	ata_device_t *device = container_of(devnode, ata_device_t, devnode);
 	atapi_disk_t *disk = devnode->private;
 
@@ -102,8 +102,8 @@ static scsi_driver_t atapi_driver = {
 		.device_name = "scsi_bus",
 		.buses = ATA_BUSES,
 		.private_size = sizeof(atapi_disk_t),
-		.check  = atapi_check,
 		.probe  = atapi_probe,
+		.attach = atapi_attach,
 		.detach = atapi_detach,
 	},
 	.submit_scsi_command = atapi_submit_scsi_command,

@@ -112,7 +112,7 @@ static void ps2_mouse_handler(registers_t *registers, void *data) {
 	}
 }
 
-static int ps2_mouse_check(devnode_t *devnode) {
+static int ps2_mouse_probe(devnode_t *devnode) {
 	ps2_dev_t *ps2_dev = container_of(devnode, ps2_dev_t, devnode);
 	if (devnode->type != BUS_PS2) return 0;
 	if (ps2_dev->device_id[0]) return 0;
@@ -120,7 +120,7 @@ static int ps2_mouse_check(devnode_t *devnode) {
 	return 1;
 }
 
-static int ps2_mouse_probe(devnode_t *devnode) {
+static int ps2_mouse_attach(devnode_t *devnode) {
 	ps2_dev_t *ps2_dev = container_of(devnode, ps2_dev_t, devnode);
 	ps2_mouse_t *mouse = devnode->private;
 
@@ -183,8 +183,8 @@ static driver_t ps2_mouse_driver = {
 	.device_name = "mouse",
 	.buses = BUSES("ps2"),
 	.private_size = sizeof(ps2_mouse_t),
-	.check  = ps2_mouse_check,
 	.probe  = ps2_mouse_probe,
+	.attach = ps2_mouse_attach,
 	.detach = ps2_mouse_detach,
 };
 

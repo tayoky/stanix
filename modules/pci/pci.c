@@ -450,7 +450,7 @@ static ssize_t pci_read(devnode_t *devnode, void *buf, off_t offset, size_t size
 	return size;
 }
 
-static int pci_probe(devnode_t *devnode) {
+static int pci_attach(devnode_t *devnode) {
 	pci_foreach(create_pci_dev, devnode);
 	return 0;
 }
@@ -460,7 +460,7 @@ static driver_t pci_driver = {
 	.name              = "pci",
 	.device_name       = "pci",
 	.buses             = BUSES("root"),
-	.probe             = pci_probe,
+	.attach            = pci_attach,
 	.allocate_resource = pci_allocate_resource,
 };
 

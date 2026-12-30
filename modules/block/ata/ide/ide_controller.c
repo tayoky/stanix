@@ -12,7 +12,7 @@
 
 int disable_irq = 0;
 
-static int ide_controller_pci_check(devnode_t *devnode) {
+static int ide_controller_pci_probe(devnode_t *devnode) {
 	pci_dev_t *pci_dev = container_of(devnode, pci_dev_t, devnode);
 	if (devnode->type != BUS_PCI) return 0;
 	if ((pci_dev->class == 1) && ((pci_dev->subclass == 5) || (pci_dev->subclass == 1))) {
@@ -22,7 +22,7 @@ static int ide_controller_pci_check(devnode_t *devnode) {
 	return 0;
 }
 
-static int ide_controller_pci_probe(devnode_t *devnode) {
+static int ide_controller_pci_attach(devnode_t *devnode) {
 	ide_controller_t *controller = devnode->private;
 	pci_dev_t *pci_dev = container_of(devnode, pci_dev_t, devnode);
 	uint8_t prog_if    = pci_dev->prog_if;
@@ -50,7 +50,7 @@ static int ide_controller_pci_probe(devnode_t *devnode) {
 	pci_config_write8(bus, device, function, PCI_CONFIG_PROG_IF, prog_if);
 	prog_if = pci_dev->prog_if = pci_config_read8(bus, device, function, PCI_CONFIG_PROG_IF);
 
-	// check resources
+	// probe resources
 	if (prog_if & PROG_IF_CHANNEL1_NATIVE) {
 		controller->channel_res[0].base = device_allocate_simple_resource(devnode, RESOURCE_IOPORT, PCI_RID_BAR0);
 		controller->channel_res[0].ctrl = device_allocate_simple_resource(devnode, RESOURCE_IOPORT, PCI_RID_BAR1);
@@ -80,7 +80,7 @@ static int ide_controller_pci_probe(devnode_t *devnode) {
 	return 0;
 }
 
-static int ide_controller_pnp_check(devnode_t *devnode) {
+static int ide_controller_pnp_probe(devnode_t *devnode) {
 	(void)devnode;
 	pnp_device_t *pnp_device = container_of(devnode, pnp_device_t, devnode);
 	if (!strcmp(pnp_device->pnp_id, "PNP0600") || !strcmp(pnp_device->pnp_id, "PNP0601")) {
@@ -90,7 +90,7 @@ static int ide_controller_pnp_check(devnode_t *devnode) {
 	return 0;
 }
 
-static int ide_controller_pnp_probe(devnode_t *devnode) {
+static int ide_controller_pnp_attach(devnode_t *devnode) {
 	ide_controller_t *controller = devnode->private;
 	controller->channel_res[0].base = device_allocate_simple_resource(devnode, RESOURCE_IOPORT, PNP_RID_IOPORT(0));
 	controller->channel_res[0].ctrl = device_allocate_simple_resource(devnode, RESOURCE_IOPORT, PNP_RID_IOPORT(1));
@@ -102,12 +102,12 @@ static int ide_controller_pnp_probe(devnode_t *devnode) {
 	return 0;
 }
 
-static int ide_controller_check(devnode_t *devnode) {
+static int ide_controller_probe(devnode_t *devnode) {
 	switch (devnode->type) {
 	case BUS_PCI:
-		return ide_controller_pci_check(devnode);
+		return ide_controller_pci_probe(devnode);
 	case BUS_ISA:
-		return ide_controller_pnp_check(devnode);
+		return ide_controller_pnp_probe(devnode);
 	default:
 		return 0;
 	}
@@ -135,15 +135,15 @@ static void ide_controller_create_child(devnode_t *devnode, ide_controller_t *co
 	bus_attach_child(devnode, channel, "ide_channel", devnode->unit * 2 + i);
 }
 
-static int ide_controller_probe(devnode_t *devnode) {
+static int ide_controller_attach(devnode_t *devnode) {
 	ide_controller_t *controller = devnode->private;
 	int ret;
 	switch (devnode->type) {
 	case BUS_PCI:
-		ret = ide_controller_pci_probe(devnode);
+		ret = ide_controller_pci_attach(devnode);
 		break;
 	case BUS_ISA:
-		ret = ide_controller_pnp_probe(devnode);
+		ret = ide_controller_pnp_attach(devnode);
 		break;
 	default:
 		ret = -ENOTSUP;
@@ -197,8 +197,8 @@ driver_t ide_controller_driver = {
 	.device_name  = "ide",
 	.buses        = BUSES("isa", "pci"),
 	.private_size = sizeof(ide_controller_t),
-	.check        = ide_controller_check,
 	.probe        = ide_controller_probe,
+	.attach       = ide_controller_attach,
 	.detach       = ide_controller_detach,
 	.allocate_resource = ide_controller_allocate_resource,
 	.release_resource  = ide_controller_release_resource,

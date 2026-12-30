@@ -123,7 +123,7 @@ static trm_ops_t bga_ops = {
 	.support_format = bga_support_format,
 };
 
-static int bga_check(devnode_t *devnode) {
+static int bga_probe(devnode_t *devnode) {
 	pci_dev_t *pci_dev = container_of(devnode, pci_dev_t, devnode);
 	if (devnode->type != BUS_PCI) return 0;
 	if (pci_dev->class == 0x03 && pci_dev->subclass == 0x00 && pci_dev->vendor_id == 0x1234 && pci_dev->device_id == 0x1111) {
@@ -133,7 +133,7 @@ static int bga_check(devnode_t *devnode) {
 	return 0;
 }
 
-static int bga_probe(devnode_t *devnode) {
+static int bga_attach(devnode_t *devnode) {
 	pci_dev_t *pci_dev = container_of(devnode, pci_dev_t, devnode);
 
 	// init bga specific stuff
@@ -205,8 +205,8 @@ static driver_t bga_driver = {
 	.name = "BGA driver",
 	.device_name = "bga%d",
 	.buses = BUSES("pci", "isa"),
-	.check = bga_check,
 	.probe = bga_probe,
+	.attach = bga_attach,
 	.priority = 2, // use this over VGA driver
 };
 

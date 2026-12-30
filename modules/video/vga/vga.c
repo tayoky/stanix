@@ -171,7 +171,7 @@ static trm_ops_t vga_ops = {
 	.support_format = vga_support_format,
 };
 
-static int vga_check(devnode_t *devnode) {
+static int vga_probe(devnode_t *devnode) {
     pci_dev_t *pci_dev = container_of(devnode, pci_dev_t, devnode);
     if (devnode->type != BUS_PCI) return 0;
     if (pci_dev->class == 0x03 && pci_dev->subclass == 0x00) {
@@ -181,7 +181,7 @@ static int vga_check(devnode_t *devnode) {
     return 0;
 }
 
-static int vga_probe(devnode_t *devnode) {
+static int vga_attach(devnode_t *devnode) {
     trm_gpu_t *gpu = kmalloc(sizeof(trm_gpu_t));
     memset(gpu, 0, sizeof(trm_gpu_t));
     strcpy(gpu->card.name, "VGA compatible controller");
@@ -220,8 +220,8 @@ static driver_t vga_driver = {
     .name = "VGA driver",
     .device_name = "vga%d",
     .buses = BUSES("pci", "isa"),
-    .check = vga_check,
     .probe = vga_probe,
+    .attach = vga_attach,
 };
 
 int vga_init(int argc, char **argv){

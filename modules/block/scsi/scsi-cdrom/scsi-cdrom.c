@@ -108,12 +108,12 @@ static block_ops_t cdrom_ops = {
 	.ioctl   = cdrom_ioctl,
 };
 
-static int cdrom_check(devnode_t *devnode) {
+static int cdrom_probe(devnode_t *devnode) {
 	scsi_device_t *device = container_of(devnode, scsi_device_t, devnode);
 	return device->type == SCSI_INQUIRY_PERIPHERAL_TYPE_MMC5;
 }
 
-static int cdrom_probe(devnode_t *devnode) {
+static int cdrom_attach(devnode_t *devnode) {
 	scsi_device_t *device = container_of(devnode, scsi_device_t, devnode);
 	cdrom_disk_t *disk = devnode->private;
 
@@ -205,8 +205,8 @@ static driver_t cdrom_driver = {
 	.device_name = "cd",
 	.buses = BUSES("scsi_bus"),
 	.private_size = sizeof(cdrom_disk_t),
-	.check  = cdrom_check,
 	.probe  = cdrom_probe,
+	.attach = cdrom_attach,
 	.detach = cdrom_detach,
 };
 

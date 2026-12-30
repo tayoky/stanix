@@ -97,12 +97,12 @@ static block_ops_t ata_ops = {
 	.ioctl   = ata_ioctl,
 };
 
-static int ata_check(devnode_t *devnode) {
+static int ata_probe(devnode_t *devnode) {
 	ata_device_t *device = container_of(devnode, ata_device_t, devnode);
 	return device->signature == ATA_SIG;
 }
 
-static int ata_probe(devnode_t *devnode) {
+static int ata_attach(devnode_t *devnode) {
 	ata_device_t *device = container_of(devnode, ata_device_t, devnode);
 	ata_disk_t *disk     = devnode->private;
 
@@ -145,8 +145,8 @@ static driver_t ata_driver = {
 	.device_name = "hd",
 	.buses = ATA_BUSES,
 	.private_size = sizeof(ata_disk_t),
-	.check  = ata_check,
 	.probe  = ata_probe,
+	.attach = ata_attach,
 	.detach = ata_detach,
 };
 

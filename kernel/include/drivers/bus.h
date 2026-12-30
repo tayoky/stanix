@@ -43,8 +43,8 @@ typedef struct driver {
 	devclass_t *devclass;
 	int priority;
 	const char **buses; // suported buses
-	int (*check)(devnode_t *devnode);
 	int (*probe)(devnode_t *devnode);
+	int (*attach)(devnode_t *devnode);
 	void (*detach)(devnode_t *devnode);
 	resource_t *(*allocate_resource)(devnode_t *bus, devnode_t *devnode, resource_request_t *request, int rid);
 	int (*release_resource)(devnode_t *bus, devnode_t *devnode, resource_t *resource);
@@ -66,7 +66,7 @@ devnode_t *bus_attach_child(devnode_t *bus, devnode_t *child, const char *name, 
 int bus_delete_child(devnode_t *bus, devnode_t *child);
 
 devnode_t *device_allocate(void);
-int device_check_driver(devnode_t *device, driver_t *driver);
+int device_probe_driver(devnode_t *device, driver_t *driver);
 int device_attach_driver(devnode_t *device, driver_t *driver);
 int device_attach_driver_auto(devnode_t *device);
 int device_detach_driver(devnode_t *device);

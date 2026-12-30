@@ -56,7 +56,7 @@ static isa_probe_t isa_probes[] = {
 
 };
 
-static int isa_check(devnode_t *devnode) {
+static int isa_probe(devnode_t *devnode) {
 	// there are two cases
 	// we can be hardcoded in root
 	// or found through a PCI to ISA bridge
@@ -72,27 +72,27 @@ static int isa_check(devnode_t *devnode) {
 	return 0;
 }
 
-static int isa_probe(devnode_t *isa_bus) {
+static int isa_attach(devnode_t *isa_bus) {
 	// attach a bunch of hardcoded children
 	for (size_t i=0; i<arraylen(isa_probes); i++) {
-		isa_probe_t *probe = &isa_probes[i];
+		isa_probe_t *attach = &isa_probes[i];
 
 		pnp_device_t *device = kmalloc(sizeof(pnp_device_t));
 		if (!device) return -ENOMEM;
 		memset(device, 0, sizeof(pnp_device_t));
-		device->pnp_id       = (char*)probe->pnp_id;
+		device->pnp_id       = (char*)attach->pnp_id;
 		device->devnode.type = BUS_ISA;
 		
 		// add ioports
 		for (size_t j=0; j<ISA_MAX_IOPORT; j++) {
-			if (!probe->ioports[j].valid) continue;
-			bus_add_fixed_resource_desc(&device->devnode, probe->ioports[j].start, probe->ioports[j].size, RESOURCE_IOPORT, PNP_RID_IOPORT(j));
+			if (!attach->ioports[j].valid) continue;
+			bus_add_fixed_resource_desc(&device->devnode, attach->ioports[j].start, attach->ioports[j].size, RESOURCE_IOPORT, PNP_RID_IOPORT(j));
 		}
 
 		// add irqs
 		for (size_t j=0; j<ISA_MAX_IRQ; j++) {
-			if (!probe->irqs[j]) continue;
-			irq_t *irq = irq_get_from_hwirq(main_irq_chip, probe->irqs[j]);
+			if (!attach->irqs[j]) continue;
+			irq_t *irq = irq_get_from_hwirq(main_irq_chip, attach->irqs[j]);
 			if (!irq) continue;
 			bus_add_fixed_resource_desc(&device->devnode, irq->hwirq, 1, RESOURCE_IRQ, PNP_RID_IRQ(j));
 		}
@@ -104,9 +104,9 @@ static int isa_probe(devnode_t *isa_bus) {
 static driver_t isa_driver = {
 	.name = "ISA bus driver",
 	.device_name = "isa",
-	.buses = BUSES("root", "pci"),
-	.check = isa_check,
-	.probe = isa_probe,
+	.buses  = BUSES("root", "pci"),
+	.probe  = isa_probe,
+	.attach = isa_attach,
 };
 
 int isa_init(int argc, char **argv) {

@@ -299,7 +299,7 @@ static ata_device_t *ide_channel_create_child(ide_channel_t *channel, devnode_t 
 	return device;
 }
 
-static int ide_channel_probe(devnode_t *devnode) {
+static int ide_channel_attach(devnode_t *devnode) {
 	ide_channel_t *channel = devnode->private;
 
 	// get resources from the IDE controller
@@ -476,7 +476,7 @@ ata_driver_t ide_channel_driver = {
 		.name = "IDE channel",
 		.device_name  = "ide_channel",
 		.private_size = sizeof(ide_channel_t),
-		.probe = ide_channel_probe,
+		.attach = ide_channel_attach,
 		.detach = ide_channel_detach,
 	},
 	.submit_ata_command = ide_channel_submit_ata_command,

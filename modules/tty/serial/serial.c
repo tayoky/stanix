@@ -71,7 +71,7 @@ static tty_ops_t serial_ops = {
 	.cleanup = serial_cleanup,
 };
 
-static int serial_check(devnode_t *devnode) {
+static int serial_probe(devnode_t *devnode) {
 	if (devnode->type == BUS_PCI) {
 		pci_dev_t *pci_dev = container_of(devnode, pci_dev_t, devnode);
 		if (pci_dev->class != 0x7 || pci_dev->subclass != 0x00 || 
@@ -120,7 +120,7 @@ finish:
 	return ret;
 }
 
-static int serial_probe(devnode_t *devnode) {
+static int serial_attach(devnode_t *devnode) {
 	int ret = 0;
 	serial_t *serial = kmalloc(sizeof(serial_t));
 	if (!serial) return -ENOMEM;
@@ -186,8 +186,8 @@ static driver_t serial_driver = {
 	.name = "serial port",
 	.device_name = "serial",
 	.buses = BUSES("pci", "isa"),
-	.check = serial_check,
 	.probe = serial_probe,
+	.attach = serial_attach,
 	.detach = serial_detach,
 };
 

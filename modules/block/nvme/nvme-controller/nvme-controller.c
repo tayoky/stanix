@@ -422,7 +422,7 @@ static int nvme_controller_submit_command(devnode_t *devnode, nvme_device_t *dev
 	return nvme_qpair_submit_command(controller->admin_qpair, command);
 }
 
-static int nvme_controller_check(devnode_t *devnode) {
+static int nvme_controller_probe(devnode_t *devnode) {
 	pci_dev_t *pci_dev = container_of(devnode, pci_dev_t, devnode);
 	if (pci_dev->class == 1 && pci_dev->subclass == 8) {
 		kdebugf("found nvme controller on %d:%d:%d\n", pci_dev->bus, pci_dev->device, pci_dev->function);
@@ -431,7 +431,7 @@ static int nvme_controller_check(devnode_t *devnode) {
 	return 0;
 }
 
-static int nvme_controller_probe(devnode_t *devnode) {
+static int nvme_controller_attach(devnode_t *devnode) {
 	pci_dev_t *pci_dev = container_of(devnode, pci_dev_t, devnode);
 
 	// enable bus mastering and memory space
@@ -530,8 +530,8 @@ static nvme_driver_t nvme_controller_driver = {
 		.name         = "NVMe controller",
 		.device_name  = "nvme_controller",
 		.buses        = BUSES("pci"),
-		.check  = nvme_controller_check,
 		.probe  = nvme_controller_probe,
+		.attach = nvme_controller_attach,
 		.detach = nvme_controller_detach,
 		.private_size = sizeof(nvme_controller_t),
 	},

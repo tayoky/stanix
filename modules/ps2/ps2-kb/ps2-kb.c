@@ -74,7 +74,7 @@ error:
 	return -EIO;
 }
 
-static int ps2_kb_check(devnode_t *devnode) {
+static int ps2_kb_probe(devnode_t *devnode) {
 	ps2_dev_t *ps2_dev = container_of(devnode, ps2_dev_t, devnode);
 	if (devnode->type != BUS_PS2) return 0;
 
@@ -89,7 +89,7 @@ static int ps2_kb_check(devnode_t *devnode) {
 	}
 }
 
-static int ps2_kb_probe(devnode_t *devnode) {
+static int ps2_kb_attach(devnode_t *devnode) {
 	ps2_dev_t *ps2_dev   = container_of(devnode, ps2_dev_t, devnode);
 	ps2_kb_t *keyboard = devnode->private;
 
@@ -172,8 +172,8 @@ static driver_t ps2_kb_driver = {
 	.device_name = "kb",
 	.buses = BUSES("ps2"),
 	.private_size = sizeof(ps2_kb_t),
-	.check  = ps2_kb_check,
 	.probe  = ps2_kb_probe,
+	.attach = ps2_kb_attach,
 	.detach = ps2_kb_detach,
 };
 

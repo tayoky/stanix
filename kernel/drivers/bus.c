@@ -224,7 +224,7 @@ static int driver_support_bus(driver_t *driver, devclass_t *bus_type) {
 	return 0;
 }
 
-int device_check_driver(devnode_t *device, driver_t *driver) {
+int device_probe_driver(devnode_t *device, driver_t *driver) {
 	mutex_acquire(&device->mutex);
 	if (device->flags & DEVNODE_FIXEDNAME) {
 		// the driver must have a matching devclass
@@ -234,12 +234,12 @@ int device_check_driver(devnode_t *device, driver_t *driver) {
 	} else if (device->parent && !driver_support_bus(driver, device->parent->devclass)) {
 		goto notsup;
 	}
-	if (!driver->probe) {
+	if (!driver->attach) {
 		goto notsup;
 	}
 
-	if (driver->check) {
-		if (!driver->check(device)) goto notsup;
+	if (driver->probe) {
+		if (!driver->probe(device)) goto notsup;
 	} else {
 		// the driver uses fixed name
 		if (!(device->flags & DEVNODE_FIXEDNAME)) goto notsup;
@@ -261,7 +261,7 @@ int device_attach_driver(devnode_t *device, driver_t *driver) {
 	}
 
 	// does the driver support the device ?
-	if (device_check_driver(device, driver) < 0) {
+	if (device_probe_driver(device, driver) < 0) {
 		ret = -ENOTSUP;
 		goto error;
 	}
@@ -301,7 +301,7 @@ int device_attach_driver(devnode_t *device, driver_t *driver) {
 		memset(device->private, 0, driver->private_size);
 	}
 	device->driver = driver;
-	ret = driver->probe(device);
+	ret = driver->attach(device);
 	if (ret < 0) {
 		if (driver->private_size) {
 			kfree(device->private);
@@ -321,7 +321,7 @@ int device_attach_driver_auto(devnode_t *device) {
 	mutex_acquire(&device->mutex);
 	foreach (node, &drivers) {
 		driver_t *driver = container_of(node, driver_t, node);
-		if (driver->priority >= best_priority && device_check_driver(device, driver) >= 0) {
+		if (driver->priority >= best_priority && device_probe_driver(device, driver) >= 0) {
 			best = driver;
 			best_priority = driver->priority;
 		}

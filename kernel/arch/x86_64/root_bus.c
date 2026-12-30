@@ -7,13 +7,13 @@
 
 static rman_t io_rman;
 
-static int root_check(devnode_t *devnode) {
+static int root_probe(devnode_t *devnode) {
 	// we can only drive root
 	if (devnode != bus_get_root()) return 0;
 	return 1;
 }
 
-static int root_probe(devnode_t *devnode) {
+static int root_attach(devnode_t *devnode) {
 	(void)devnode;
 	// TODO : add  pci bus, isa/acpi, ...
 	rman_init(&io_rman, RESOURCE_IOPORT, "io-ports");
@@ -93,8 +93,8 @@ static int root_deactivate_resource(devnode_t *bus, devnode_t *devnode, resource
 static driver_t root_driver = {
 	.name = "root bus",
 	.device_name = "root",
-	.check = root_check,
-	.probe = root_probe,
+	.probe  = root_probe,
+	.attach = root_attach,
 	.allocate_resource   = root_allocate_resource,
 	.release_resource    = root_release_resource,
 	.activate_resource   = root_activate_resource,
