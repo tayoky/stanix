@@ -17,7 +17,7 @@ static work_t *get_work(void) {
 		block_prepare();
 	}
 	block_cancel();
-	work_t *work = container_of(works.first_node, work_t, node);
+	work_t *work = container_of(works.first, work_t, node);
 	list_remove(&works, &work->node);
 	work->is_queued = 0;
 	spinlock_release_irq(&works_lock, irq_save);

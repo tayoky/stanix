@@ -9,38 +9,41 @@
 
 typedef struct zone_free_node zone_free_node_t;
 typedef struct zone_slab zone_slab_t;
+typedef struct zone_slab_list zone_slab_list_t;
 typedef struct zone zone_t;
 
 struct zone_free_node {
-    zone_free_node_t *next;
+	zone_free_node_t *next;
 };
 
 struct zone_slab {
-    list_node_t node;
-    zone_t *zone;
-    zone_free_node_t *free;
-    size_t allocated_count;
-    int state;
+	list_node_t node;
+	zone_t *zone;
+	zone_free_node_t *free;
+	size_t allocated_count;
+	int state;
 };
 
-#define ZONE_SLAB_FREE    0
-#define ZONE_SLAB_PARTIAL 1
-#define ZONE_SLAB_FULL    2
+#define ZONE_STATE_FREE    0
+#define ZONE_STATE_PARTIAL 1
+#define ZONE_STATE_FULL    2
+#define ZONE_STATES_COUNT  3
+
+struct zone_slab_list {
+	list_t list;
+	size_t count;
+};
 
 struct zone {
-    list_node_t node;
-    int (*constructor)(zone_t *, void *);
-    int (*destructor)(zone_t *, void *);
-    void *(*evict)(zone_t *);
-    const char *name;
-    list_t free;
-    list_t partial;
-    list_t full;
-    spinlock_t lock;
-    size_t slab_size;
-    size_t size;
-	size_t reserve;
-	size_t free_objects;
+	list_node_t node;
+	int (*constructor)(zone_t *, void *);
+	int (*destructor)(zone_t *, void *);
+	void *(*evict)(zone_t *);
+	const char *name;
+	zone_slab_list_t slabs[ZONE_STATES_COUNT];
+	size_t slab_size;
+	size_t size;
+	spinlock_t lock;
 };
 
 /**

@@ -72,7 +72,7 @@ static zone_slab_t *zone_new_slab(zone_t *zone, int flags) {
 	atomic_fetch_add(&zone_used_pages, zone->slab_size / PAGE_SIZE);
 	memset(slab, 0, sizeof(zone_slab_t));
 	slab->zone = zone;
-	slab->state = ZONE_SLAB_FREE;
+	slab->state = ZONE_STATE_FREE;
 
 	// init the free list
 	size_t objects_count = (zone->slab_size - sizeof(zone_slab_t)) / zone->size;
@@ -104,35 +104,33 @@ static void zone_slab_mark_non_evictable(zone_slab_t *slab) {
 	atomic_fetch_sub(&zone_evictable_pages, slab->zone->slab_size / PAGE_SIZE);
 }
 
-static list_t *zone_get_list(zone_t *zone, int state) {
-	switch (state) {
-	case ZONE_SLAB_FREE:
-		return &zone->free;
-	case ZONE_SLAB_PARTIAL:
-		return &zone->partial;
-	case ZONE_SLAB_FULL:
-		return &zone->full;
-	default:
-		__builtin_unreachable();
-	}
+static zone_slab_list_t *zone_get_list(zone_t *zone, int state) {
+	kassert(state < ZONE_STATES_COUNT);
+	return &zone->slabs[state];
+}
+
+static bool zone_slab_list_is_empty(zone_slab_list_t *slab_list) {
+	return list_is_empty(&slab_list->list);
 }
 
 static void zone_slab_remove_from_list(zone_slab_t *slab) {
-	list_t *list = zone_get_list(slab->zone, slab->state);
-	list_remove(list, &slab->node);
-	if (slab->state == ZONE_SLAB_FREE) zone_slab_mark_non_evictable(slab);
+	zone_slab_list_t *slab_list = zone_get_list(slab->zone, slab->state);
+	list_remove(&slab_list->list, &slab->node);
+	slab_list->count--;
+	if (slab->state == ZONE_STATE_FREE) zone_slab_mark_non_evictable(slab);
 }
 
 static void zone_slab_add_to_list(zone_slab_t *slab, int state) {
-	list_t *list = zone_get_list(slab->zone, state);
+	zone_slab_list_t *slab_list = zone_get_list(slab->zone, state);
 	slab->state = state;
-	list_prepend(list, &slab->node);
-	if (slab->state == ZONE_SLAB_FREE) zone_slab_mark_evictable(slab);
+	list_prepend(&slab_list->list, &slab->node);
+	slab_list->count++;
+	if (slab->state == ZONE_STATE_FREE) zone_slab_mark_evictable(slab);
 }
 
-static void zone_free_slabs_list(list_t *list) {
-	while (!list_is_empty(list)) {
-		zone_slab_t *slab = container_of(list->first_node, zone_slab_t, node);
+static void zone_slab_list_destroy(zone_slab_list_t *slab_list) {
+	while (!zone_slab_list_is_empty(slab_list)) {
+		zone_slab_t *slab = container_of(slab_list->list.first, zone_slab_t, node);
 		zone_slab_remove_from_list(slab);
 		zone_slab_free(slab);
 	}
@@ -160,30 +158,30 @@ void zone_destroy(zone_t *zone) {
 	mutex_acquire(&zones_list_lock);
 	// every object must be freed
 	int irq_save = spinlock_acquire_irq(&zone->lock);
-	kassert(list_is_empty(&zone->full));
-	kassert(list_is_empty(&zone->partial));
+	kassert(zone_slab_list_is_empty(&zone->slabs[ZONE_STATE_PARTIAL]));
+	kassert(zone_slab_list_is_empty(&zone->slabs[ZONE_STATE_FULL]));
 	list_remove(&zones_list, &zone->node);
 	spinlock_release_irq(&zone->lock, irq_save);
 	mutex_release(&zones_list_lock);
-	zone_free_slabs_list(&zone->free);
+	zone_slab_list_destroy(&zone->slabs[ZONE_STATE_FREE]);
 }
 
 void *zone_alloc_flags(zone_t *zone, int flags) {
 	int irq_save = spinlock_acquire_irq(&zone->lock);
 	zone_slab_t *slab = NULL;
-	if (!list_is_empty(&zone->partial)) {
-		slab = container_of(zone->partial.first_node, zone_slab_t, node);
-	} else if (!list_is_empty(&zone->free)) {
-		slab = container_of(zone->free.first_node, zone_slab_t, node);
+	if (!zone_slab_list_is_empty(&zone->slabs[ZONE_STATE_PARTIAL])) {
+		slab = container_of(zone->slabs[ZONE_STATE_PARTIAL].list.first, zone_slab_t, node);
+	} else if (!zone_slab_list_is_empty(&zone->slabs[ZONE_STATE_FREE])) {
+		slab = container_of(zone->slabs[ZONE_STATE_FREE].list.first, zone_slab_t, node);
 		zone_slab_remove_from_list(slab);
-		zone_slab_add_to_list(slab, ZONE_SLAB_PARTIAL);
+		zone_slab_add_to_list(slab, ZONE_STATE_PARTIAL);
 	} else {
 		// we need to create a new slab
 		spinlock_release_irq(&zone->lock, irq_save);
 		slab = zone_new_slab(zone, flags);
 		if (!slab) return NULL;
 		irq_save = spinlock_acquire_irq(&zone->lock);
-		zone_slab_add_to_list(slab, ZONE_SLAB_PARTIAL);
+		zone_slab_add_to_list(slab, ZONE_STATE_PARTIAL);
 	}
 
 	zone_free_node_t *node = slab->free;
@@ -195,7 +193,7 @@ void *zone_alloc_flags(zone_t *zone, int flags) {
 	if (!slab->free) {
 		// the slab is full
 		zone_slab_remove_from_list(slab);
-		zone_slab_add_to_list(slab, ZONE_SLAB_FULL);
+		zone_slab_add_to_list(slab, ZONE_STATE_FULL);
 	}
 	spinlock_release_irq(&zone->lock, irq_save);
 	
@@ -235,11 +233,11 @@ void zone_free(zone_t *zone, void *ptr) {
 	slab->allocated_count--;
 	if (slab->allocated_count == 0) {
 		zone_slab_remove_from_list(slab);
-		zone_slab_add_to_list(slab, ZONE_SLAB_FREE);
-	} else if (slab->state == ZONE_SLAB_FULL) {
+		zone_slab_add_to_list(slab, ZONE_STATE_FREE);
+	} else if (slab->state == ZONE_STATE_FULL) {
 		// it's not full anymore
 		zone_slab_remove_from_list(slab);
-		zone_slab_add_to_list(slab, ZONE_SLAB_PARTIAL);
+		zone_slab_add_to_list(slab, ZONE_STATE_PARTIAL);
 	}
 
 	spinlock_release_irq(&zone->lock, irq_save);
@@ -251,8 +249,8 @@ size_t zone_evict(size_t to_evict) {
 	list_foreach (node, &zones_list) {
 		if (evicted >= to_evict) break;
 		zone_t *zone = container_of(node, zone_t, node);
-		while (!list_is_empty(&zone->free) && evicted < to_evict) {
-			zone_slab_t *slab = container_of(zone->free.first_node, zone_slab_t, node);
+		while (!zone_slab_list_is_empty(&zone->slabs[ZONE_STATE_FREE]) && evicted < to_evict) {
+			zone_slab_t *slab = container_of(zone->slabs[ZONE_STATE_FREE].list.first, zone_slab_t, node);
 			zone_slab_remove_from_list(slab);
 			zone_slab_free(slab);
 			evicted += zone->slab_size / PAGE_SIZE;
@@ -281,9 +279,9 @@ static void zone_slab_debug(zone_slab_t *slab) {
 	}
 }
 
-static void zone_slabs_list_debug(list_t *list, const char *name) {
+static void zone_slab_list_debug(zone_slab_list_t *slab_list, const char *name) {
 	kdebugf("%s:\n", name);
-	list_foreach (node, list) {
+	list_foreach (node, &slab_list->list) {
 		zone_slab_t *slab = container_of(node, zone_slab_t, node);
 		zone_slab_debug(slab);
 	}
@@ -292,9 +290,9 @@ static void zone_slabs_list_debug(list_t *list, const char *name) {
 void zone_debug(zone_t *zone) {
 	int irq_save = spinlock_acquire_irq(&zone->lock);
 	kdebugf("zone='%s' size=%zu slab_size=%zu\n", zone->name, zone->size, zone->slab_size);
-	zone_slabs_list_debug(&zone->free,    "free slabs");
-	zone_slabs_list_debug(&zone->partial, "partial slabs");
-	zone_slabs_list_debug(&zone->full,    "full slabs");
+	zone_slab_list_debug(&zone->slabs[ZONE_STATE_FREE],    "free slabs");
+	zone_slab_list_debug(&zone->slabs[ZONE_STATE_PARTIAL], "partial slabs");
+	zone_slab_list_debug(&zone->slabs[ZONE_STATE_FULL],    "full slabs");
 	spinlock_release_irq(&zone->lock, irq_save);
 }
 

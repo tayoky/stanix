@@ -110,7 +110,7 @@ void rman_destroy(rman_t *rman) {
 	mutex_acquire(&rmans_list_lock);
 	list_remove(&rmans_list, &rman->node);
 	mutex_release(&rmans_list_lock);
-	list_node_t *node = rman->segs.first_node;
+	list_node_t *node = rman->segs.first;
 	while (node) {
 		rman_seg_t *seg = container_of(node, rman_seg_t, node);
 		node            = node->next;
@@ -155,7 +155,7 @@ static int rman_raw_add_region(rman_t *rman, size_t start, size_t size) {
 
 	if (!list_is_empty(&rman->segs)) {
 		// check if we would overlap
-		list_node_t *after_node = before ? before->node.next : rman->segs.first_node;
+		list_node_t *after_node = before ? before->node.next : rman->segs.first;
 		if (after_node) {
 			rman_seg_t *after = container_of(after_node, rman_seg_t, node);
 			if (after->start < start + size) {

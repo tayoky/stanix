@@ -500,7 +500,7 @@ static void block_device_free_partitions(block_device_t *block_device) {
 		block_device->part_driver->detach(block_device);
 	}
 	while (!list_is_empty(&block_device->partitions)) {
-		block_partition_t *partition = container_of(block_device->partitions.first_node, block_partition_t, node);
+		block_partition_t *partition = container_of(block_device->partitions.first, block_partition_t, node);
 		device_destroy(&partition->device);
 	}
 	mutex_release(&block_device->mutex);

@@ -29,7 +29,7 @@ static vpool_seg_t *vpool_seg_alloc(void) {
 		return seg;
 	} else if (vpool_initialized && vpool_reserved_segs_count > 0) {
 		kassert(!list_is_empty(&vpool_reserved_segs));
-		vpool_seg_t *seg = container_of(vpool_reserved_segs.first_node, vpool_seg_t, node);
+		vpool_seg_t *seg = container_of(vpool_reserved_segs.first, vpool_seg_t, node);
 		list_remove(&vpool_reserved_segs, &seg->node);
 		vpool_reserved_segs_count--;
 		spinlock_release(&vpool_reserved_segs_lock);
@@ -299,7 +299,7 @@ void vpool_init(vpool_t *vpool, const char *name, size_t quantum, size_t qcache_
 void vpool_destroy(vpool_t *vpool) {
 	spinlock_acquire(&vpool->lock);
 	while (!list_is_empty(&vpool->segments)) {
-		vpool_seg_t *seg = container_of(vpool->segments.first_node, vpool_seg_t, node);
+		vpool_seg_t *seg = container_of(vpool->segments.first, vpool_seg_t, node);
 		list_remove(&vpool->segments, &seg->node);
 		vpool_seg_free(seg);
 	}
@@ -351,7 +351,7 @@ static uintptr_t vpool_alloc_spec_next_fit(vpool_t *vpool, size_t size, vpool_al
 	}
 
 	// retry from the start to the cursor, making the search circular
-	list_range_foreach (node, &vpool->segments, vpool->segments.first_node, vpool->cursor ? &vpool->cursor->node : NULL) {
+	list_range_foreach (node, &vpool->segments, vpool->segments.first, vpool->cursor ? &vpool->cursor->node : NULL) {
 		vpool_seg_t *seg = container_of(node, vpool_seg_t, node);
 		uintptr_t start, end;
 		if (vpool_fit_seg(vpool, seg, size, spec, &start, &end) == VPOOL_SCORE_NONE) {

@@ -162,7 +162,7 @@ ssize_t socket_dequeue_recived_packet(socket_t *socket, void *buf, size_t size, 
 	ssize_t total = 0;
 	char *buffer = buf;
 	while (size > 0 && !list_is_empty(&socket->recived)) {
-		socket_packet_t *packet = container_of(socket->recived.first_node, socket_packet_t, node);
+		socket_packet_t *packet = container_of(socket->recived.first, socket_packet_t, node);
 
 		size_t available = packet->size - packet->read;
 		size_t to_read = available < size ? available : size;
@@ -208,7 +208,7 @@ void *socket_dequeue_connection(socket_t *socket) {
 		return ERR2PTR(ret);
 	}
 	
-	socket_packet_t *packet = container_of(socket->recived.first_node, socket_packet_t, node);
+	socket_packet_t *packet = container_of(socket->recived.first, socket_packet_t, node);
 	list_remove(&socket->recived, &packet->node);
 
 	void *data = packet->data;

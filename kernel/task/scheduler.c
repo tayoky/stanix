@@ -49,7 +49,7 @@ static void run_queue_push_task(run_queue_t *run_queue, task_t *task) {
 
 static task_t *run_queue_pop_task(run_queue_t *run_queue) {
 	if (run_queue_is_empty(run_queue)) return NULL;
-	task_t *task = container_of(run_queue->tasks.first_node, task_t, run_list_node);
+	task_t *task = container_of(run_queue->tasks.first, task_t, run_list_node);
 	list_remove(&run_queue->tasks, &task->run_list_node);
 	return task;
 }
@@ -96,7 +96,7 @@ static void task_final_cleanup(task_t *task) {
 static void reaper_task() {
 	for (;;) {
 		spinlock_acquire(&dead_tasks_lock);
-		list_node_t *node = dead_tasks.first_node;
+		list_node_t *node = dead_tasks.first;
 		if (node) {
 			list_remove(&dead_tasks, node);
 		}

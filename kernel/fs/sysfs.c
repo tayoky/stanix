@@ -270,12 +270,13 @@ static ssize_t sysfs_read(vfs_fd_t *fd, void *buf, off_t offset, size_t count) {
 	switch (inode->type) {
 	case INODE_ZONE:;
 		zone_t *zone = inode->ptr;
-		sprintf(str, "object size : %ld\n"
+		sprintf(str, "object size : %zu\n"
+					 "slab size : %zu\n"
 					 "free count : %zu\n"
 					 "partial count : %zu\n"
 					 "full count : %zu\n",
-				zone->size, zone->free.node_count,
-				zone->partial.node_count, zone->full.node_count);
+				zone->size, zone->slab_size, zone->slabs[ZONE_STATE_FREE].count,
+				zone->slabs[ZONE_STATE_PARTIAL].count, zone->slabs[ZONE_STATE_FULL].count);
 		break;
 	case INODE_RMAN:;
 		rman_t *rman = inode->ptr;

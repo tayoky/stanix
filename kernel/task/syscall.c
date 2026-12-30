@@ -580,7 +580,7 @@ int sys_poll(struct pollfd *fds, nfds_t nfds, int timeout) {
 		goto error;
 	}
 
-	list_node_t *current = poll.events.first_node;
+	list_node_t *current = poll.events.first;
 	for (nfds_t i=0; i<nfds; i++) {
 		poll_event_t *event = container_of(current, poll_event_t, node);
 		current = current->next;

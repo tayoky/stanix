@@ -126,7 +126,7 @@ int sleep_on_queue_interruptible(sleep_queue_t *queue) {
 void wakeup_queue(sleep_queue_t *queue, size_t count) {
 	int irq_save = spinlock_acquire_irq(&queue->lock);
 
-	list_node_t *current = queue->waiters.first_node;
+	list_node_t *current = queue->waiters.first;
 	while (current) {
 		sleep_queue_node_t *node = container_of(current, sleep_queue_node_t, node);
 		current = current->next;

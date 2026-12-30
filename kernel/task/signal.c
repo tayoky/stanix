@@ -189,7 +189,7 @@ int signal_send_siginfo_lightweight_task(task_t *thread, int signum) {
 
 void signal_context_destroy(signal_context_t *signal_context) {
 	spinlock_acquire(&signal_context->lock);
-	list_node_t *node = signal_context->pendings.first_node;
+	list_node_t *node = signal_context->pendings.first;
 	while (node) {
 		signal_pending_t *signal = container_of(node, signal_pending_t, node);
 		node = node->next;
@@ -202,7 +202,7 @@ static int signal_dequeue_context(signal_context_t *signal_context, sigset_t mas
 	spinlock_acquire(&signal_context->lock);
 	
 	int ret = 0;
-	list_node_t *node = signal_context->pendings.first_node;
+	list_node_t *node = signal_context->pendings.first;
 	while (node) {
 		signal_pending_t *signal = container_of(node, signal_pending_t, node);
 		node = node->next;

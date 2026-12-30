@@ -119,7 +119,7 @@ devnode_t *bus_attach_child(devnode_t *bus, devnode_t *child, const char *name, 
 }
 
 static void device_free_resource_descs(devnode_t *device) {
-	list_node_t *node = device->resource_descs.first_node;
+	list_node_t *node = device->resource_descs.first;
 	while (node) {
 		resource_desc_t *desc = container_of(node, resource_desc_t, node);
 		node = node->next;
@@ -132,7 +132,7 @@ int bus_delete_child(devnode_t *bus, devnode_t *child) {
 	kassert(child->parent == bus);
 
 	// make sure all children are deleted
-	list_node_t *node = child->children.first_node;
+	list_node_t *node = child->children.first;
 	while (node) {
 		devnode_t *subchild = container_of(node, devnode_t, node);
 		node = node->next;
@@ -347,7 +347,7 @@ static const char *resource2str(resource_t *resource) {
 }
 
 static void device_release_resources(devnode_t *device) {
-	list_node_t *node = device->resources.first_node;
+	list_node_t *node = device->resources.first;
 	while (node) {
 		resource_t *resource = container_of(node, resource_t, node);
 		node = node->next;

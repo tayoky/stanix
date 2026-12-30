@@ -179,7 +179,7 @@ static void nvme_qpair_scan(nvme_qpair_t *qpair) {
 	spinlock_release(&qpair->lock);
 
 	while (!list_is_empty(&finished_commands)) {
-		nvme_command_t *command = container_of(finished_commands.first_node, nvme_command_t, node);
+		nvme_command_t *command = container_of(finished_commands.first, nvme_command_t, node);
 		list_remove(&finished_commands, &command->node);
 		ioreq_finish(&command->ioreq, (command->completion_status & NVME_COMPLETION_STATUS) == 0 ? 0 : -EIO);
 	}

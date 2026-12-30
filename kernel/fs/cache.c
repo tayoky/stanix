@@ -575,7 +575,7 @@ void cache_flush_all(void) {
 			spinlock_release(&dirty_lock);
 			break;
 		}
-		cache_t *cache = container_of(dirty_caches.first_node, cache_t, dirty_node);
+		cache_t *cache = container_of(dirty_caches.first, cache_t, dirty_node);
 		list_remove(&dirty_caches, &cache->dirty_node);
 		spinlock_release(&dirty_lock);
 

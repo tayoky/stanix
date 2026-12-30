@@ -243,7 +243,7 @@ void do_proc_deletion(void) {
 	// all the childreen become orphelan
 	// the parent of orphelan is init
 	spinlock_acquire(&proctree_lock);
-	list_node_t *node = proc->child.first_node;
+	list_node_t *node = proc->child.first;
 	while (node) {
 		process_t *child = container_of(node, process_t, child_list_node);
 		node = node->next;

@@ -177,7 +177,7 @@ static int pmm_is_free(page_t *page_info) {
 
 static uintptr_t pmm_raw_helper_allocate_pages(pmm_t *pmm, int order) {
 	if (order >= ORDERS_COUNT) return PAGE_INVALID;
-	list_node_t *node = pmm->entries[order].last_node;
+	list_node_t *node = pmm->entries[order].last;
 	if (node) {
 		uintptr_t pages = mmu_hhdm2phys(node);
 		list_remove(&pmm->entries[order], node);

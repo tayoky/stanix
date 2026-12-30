@@ -42,8 +42,8 @@ static int dentry_destructor(zone_t *cache, void *data) {
 
 static void *dentry_evict(zone_t *cache) {
 	(void)cache;
-	if (!vfs_dentries_lru.first_node) return NULL;
-	vfs_dentry_t *dentry = container_of(vfs_dentries_lru.first_node, vfs_dentry_t, lru_node);
+	if (list_is_empty(&vfs_dentries_lru)) return NULL;
+	vfs_dentry_t *dentry = container_of(vfs_dentries_lru.first, vfs_dentry_t, lru_node);
 	list_remove(&vfs_dentries_lru, &dentry->lru_node);
 	return dentry;
 }

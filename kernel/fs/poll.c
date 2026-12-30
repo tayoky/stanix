@@ -17,7 +17,7 @@ int poll_init(poll_t *poll) {
 }
 
 void poll_fini(poll_t *poll) {
-    for (list_node_t *current=poll->events.first_node; current;) {
+    for (list_node_t *current=poll->events.first; current;) {
         poll_event_t *event = container_of(current, poll_event_t, node);
         current = current->next;
 
