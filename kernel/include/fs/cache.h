@@ -18,11 +18,11 @@ typedef struct cache_op {
 } cache_ops_t;
 
 typedef struct cache {
+	xarray_t pages;
+	rwsem_t	lock;
 	list_node_t node;
 	list_node_t dirty_node; // protected by dirty_lock
 	ref_count_t dirty_count;
-	xarray_t pages;
-	rwsem_t	lock;
 	cache_ops_t *ops;
 	size_t size ATTR_GUARDED_BY(&lock);
 } cache_t;

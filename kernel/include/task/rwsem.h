@@ -18,7 +18,7 @@ typedef struct rwsem {
 	size_t waiting_writers_count ATTR_GUARDED_BY(&lock);
 	size_t readers_count ATTR_GUARDED_BY(&lock);
 	size_t lock_depth ATTR_GUARDED_BY(&lock);
-	task_t *writer_active;
+	task_t *writer_active ATTR_GUARDED_BY(&lock);
 } ATTR_REENTRANT_CAPABILITY ATTR_CAPABILITY("rwsem") rwsem_t;
 
 void rwsem_init(rwsem_t *rwsem);
