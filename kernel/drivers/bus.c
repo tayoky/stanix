@@ -2,12 +2,14 @@
 #include <kernel/devclass.h>
 #include <kernel/kheap.h>
 #include <kernel/zone.h>
+#include <kernel/rwsem.h>
 #include <errno.h>
 
 static zone_t resources_zone;
 static zone_t devnodes_zone;
 static devnode_t *root_bus = NULL;
-static list_t drivers;
+static list_t drivers ATTR_GUARDED_BY(&devnldes_lock);
+rwsem_t devnodes_lock;
 list_t devnodes;
 
 void bus_set_root(devnode_t *bus) {
@@ -19,13 +21,14 @@ devnode_t *bus_get_root(void) {
 }
 
 void init_bus(void) {
+	rwsem_init(&devnodes_lock);
 	zone_init(&resources_zone, sizeof(resource_t), "resources");
 	zone_init(&devnodes_zone, sizeof(devnode_t), "devnodes");
 	init_devclass();
 
 	// create root dev
 	root_bus = device_allocate();
-	device_set_name(root_bus, "root", UNIT_NOUNIT);
+	device_set_name(root_bus, "root", UNIT_NONE);
 	list_append(&devnodes, &root_bus->list_node);
 }
 
@@ -53,22 +56,30 @@ static void device_attempt_attach_with(devnode_t *device, driver_t *driver) {
 
 int driver_register(driver_t *driver) {
 	driver->devclass = devclass_get_or_create(driver->device_name);
-	if (!driver->devclass) {
-		return -ENOMEM;
-	}
+	if (!driver->devclass) return -ENOMEM;
+	rwsem_acquire_write(&devnodes_lock);
 	list_append(&drivers, &driver->node);
 	// try this driver on already existing devnodes
 	device_attempt_attach_with(root_bus, driver); 
+	rwsem_release_write(&devnodes_lock);
 	return 0;
 }
 
 int driver_unregister(driver_t *driver) {
+	rwsem_acquire_write(&devnodes_lock);
 	list_remove(&drivers, &driver->node);
+	rwsem_release_write(&devnodes_lock);
 	return 0;
 }
 
+devnode_t *device_get(const char *name, int unit) {
+	devclass_t *devclass = devclass_get(name);
+	if (!devclass) return NULL;
+	return devclass_get_device(devclass, unit);
+}
+
 static void device_print_name(devnode_t *devnode, char *buf, size_t size) {
-	if (devnode->unit == UNIT_NOUNIT) {
+	if (devnode->unit == UNIT_NONE) {
 		snprintf(buf, size, "%s", devnode->devclass->name);
 	} else {
 		snprintf(buf, size, "%s%d", devnode->devclass->name, devnode->unit);
@@ -76,12 +87,29 @@ static void device_print_name(devnode_t *devnode, char *buf, size_t size) {
 }
 
 static void device_generate_cached_name(devnode_t *devnode) {
-	mutex_acquire(&devnode->mutex);
+	mutex_assert_acquired(&devnode->mutex);
 	device_print_name(devnode, devnode->cached_name, sizeof(devnode->cached_name));
-	mutex_release(&devnode->mutex);
 }
 
-devnode_t *bus_attach_child(devnode_t *bus, devnode_t *child, const char *name, int unit) {
+static int device_set_devclass(devnode_t *device, devclass_t *devclass, int unit) {
+	mutex_assert_acquired(&device->mutex);
+	if (device->devclass == devclass && (device->unit == unit || unit == UNIT_ALLOCATE)) {
+		return 0;
+	}
+	int ret = devclass_add_device(devclass, device, unit);
+	if (ret < 0) return ret;
+	
+	// remove old devclass
+	if (device->devclass) {
+		devclass_remove_device(device->devclass, device);
+	}
+	device->devclass = devclass;
+	device->unit     = ret;
+	device_generate_cached_name(device);
+	return 0;
+}
+
+devnode_t *bus_add_child(devnode_t *bus, devnode_t *child, const char *name, int unit) {
 	int is_allocated = 0;
 	if (!child) {
 		// allocate one ourself
@@ -90,32 +118,36 @@ devnode_t *bus_attach_child(devnode_t *bus, devnode_t *child, const char *name, 
 		is_allocated = 1;
 	}
 
+	rwsem_acquire_write(&devnodes_lock);
 	mutex_acquire(&child->mutex);
-	list_append(&bus->children, &child->node);
-	list_append(&devnodes, &child->list_node);
 	child->parent = bus;
 	if (name) {
+		kassert(unit != UNIT_NONE);
 		child->devclass = devclass_get_or_create(name);
-		if (!child->devclass) {
-			list_remove(&bus->children, &child->node);
-			list_remove(&devnodes, &child->list_node);
-			child->parent = NULL;
-			mutex_release(&child->mutex);
-			if (is_allocated) zone_free(&devnodes_zone, child);
-			return NULL;
-		}
-		child->unit = unit;
-		devclass_alloc_unit(child->devclass, child);
+		if (!child->devclass) goto error;
+		child->unit = devclass_add_device(child->devclass, child, unit);
+		if (child->unit < 0) goto error;
 		child->flags |= DEVNODE_FIXEDNAME;
 		device_generate_cached_name(child);
+	} else {
+		child->unit = UNIT_NONE;
 	}
+	list_append(&bus->children, &child->node);
+	list_append(&devnodes, &child->list_node);
 
-	kinfof("attached device %p(%s) child of %p(%s)\n", child, device_get_name(child), bus, device_get_name(bus));
+	kinfof("added device %p(%s) child of %p(%s)\n", child, device_get_name(child), bus, device_get_name(bus));
 	mutex_release(&child->mutex);
+	rwsem_release_write(&devnodes_lock);
 
 	// can we find a driver for this device ?
 	device_attach_driver_auto(child);
 	return child;
+
+error:
+	mutex_release(&child->mutex);
+	if (is_allocated) zone_free(&devnodes_zone, child);
+	rwsem_release_write(&devnodes_lock);
+	return NULL;
 }
 
 static void device_free_resource_descs(devnode_t *device) {
@@ -131,27 +163,32 @@ static void device_free_resource_descs(devnode_t *device) {
 int bus_delete_child(devnode_t *bus, devnode_t *child) {
 	kassert(child->parent == bus);
 
+	int ret = 0;
+	rwsem_acquire_write(&devnodes_lock);
+
 	// make sure all children are deleted
-	list_node_t *node = child->children.first;
-	while (node) {
-		devnode_t *subchild = container_of(node, devnode_t, node);
-		node = node->next;
-		int ret = bus_delete_child(child, subchild);
-		if (ret < 0) return ret;
+	while (!list_is_empty(&child->children)) {
+		devnode_t *subchild = container_of(child->children.first, devnode_t, node);
+		ret = bus_delete_child(child, subchild);
+		if (ret < 0) goto error;
 	}
 	
-	
-	int ret = device_detach_driver(child);
-	if (ret < 0) return ret;
+	ret = device_detach_driver(child);
+	if (ret < 0) goto error;
 
 	device_free_resource_descs(child);
-	devclass_free_unit(child->devclass, child);
+	if (child->devclass) {
+		devclass_remove_device(child->devclass, child);
+	}
 	list_remove(&devnodes, &child->list_node);
 	list_remove(&bus->children, &child->node);
 
 	// FIXME : could be allocated by another system
 	zone_free(&devnodes_zone, child);
-	return 0;
+
+error:
+	rwsem_release_write(&devnodes_lock);
+	return ret;
 }
 
 static resource_t *__helper_bus_allocate_resource(devnode_t *bus, devnode_t *devnode, resource_request_t *request, int rid) {
@@ -195,7 +232,7 @@ resource_t *bus_allocate_resource(devnode_t *bus, devnode_t *devnode, resource_r
 	if (IS_ERR(resource)) {
 		return resource;
 	}
-	resource->rid = rid;
+	kassert(resource->rid == rid);
 	if (flags & RESOURCE_ACTIVE) {
 		int ret = bus_activate_resource(bus, devnode, resource);
 		if (ret < 0) {
@@ -279,15 +316,8 @@ int device_attach_driver(devnode_t *device, driver_t *driver) {
 	}
 
 	// setup a default name acording to the name specified on the driver
-	if (device->devclass != driver->devclass) {
-		// remove old devclass
-		devclass_free_unit(device->devclass, device);
-		// set devclass and allocate unit
-		device->devclass = driver->devclass;
-		device->unit = UNIT_ALLOCATE;
-		devclass_alloc_unit(driver->devclass, device);
-		device_generate_cached_name(device);
-	}
+	ret = device_set_devclass(device, driver->devclass, UNIT_ALLOCATE);
+	if (ret < 0) goto error;
 
 	// the driver is compatible with the device
 	device->private = NULL;
@@ -390,30 +420,23 @@ int device_detach_driver(devnode_t *device) {
 }
 
 int device_set_name(devnode_t *device, const char *name, int unit) {
+	kassert(unit != UNIT_NONE);
 	mutex_acquire(&device->mutex);
 	devclass_t *devclass = devclass_get_or_create(name);
 	if (!devclass) {
 		mutex_release(&device->mutex);
 		return -ENOMEM;
 	}
-	if (device->devclass == devclass && device->unit == unit) {
-		mutex_release(&device->mutex);
-		return 0;
-	}
-	// remove old devclass
-	devclass_free_unit(device->devclass, device);
-	device->devclass = devclass;
-	device->unit = unit;
-	devclass_alloc_unit(devclass, device);
-	device_generate_cached_name(device);
+	int ret = device_set_devclass(device, devclass, unit);
 	mutex_release(&device->mutex);
-	return 0;
+	return ret;
 }
 
 char *device_get_dup_name(devnode_t *device) {
+	mutex_acquire(&device->mutex);
 	size_t len = strlen(device->devclass->name) + 16;
 	char *name = kmalloc(len);
-	if (!name) return NULL;
-	device_print_name(device, name, len);
+	if (name) device_print_name(device, name, len);
+	mutex_release(&device->mutex);
 	return name;
 }

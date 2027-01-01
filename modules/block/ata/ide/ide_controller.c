@@ -129,7 +129,7 @@ static void ide_controller_create_child(devnode_t *devnode, ide_controller_t *co
 		}
 	}
 
-	bus_attach_child(devnode, channel, "ide_channel", devnode->unit * 2 + i);
+	bus_add_child(devnode, channel, "ide_channel", devnode->unit * 2 + i);
 }
 
 static int ide_controller_attach(devnode_t *devnode) {

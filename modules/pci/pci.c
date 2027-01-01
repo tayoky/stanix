@@ -293,7 +293,7 @@ static void pci_create_child(devnode_t *pci_bus, pci_addr_t *addr) {
 	// discover irq line
 	bus_add_size_resource_desc(&pci_dev->devnode, 1, RESOURCE_IRQ, PCI_RID_IRQ_LINE);
 
-	bus_attach_child(pci_bus, &pci_dev->devnode, NULL, UNIT_NOUNIT);
+	bus_add_child(pci_bus, &pci_dev->devnode, NULL, UNIT_NONE);
 }
 
 static void pci_scan_bus(devnode_t *pci_bus, uint8_t bus);
@@ -391,7 +391,7 @@ int init_pci(int argc, char **argv) {
 	driver_register(&pci_driver);
 
 	// hardly add pci as child to root
-	bus_attach_child(bus_get_root(), NULL, "pci", UNIT_NOUNIT);
+	bus_add_child(bus_get_root(), NULL, "pci", UNIT_NONE);
 
 	EXPORT(pci_addr_config_read32)
 	EXPORT(pci_addr_config_read16)

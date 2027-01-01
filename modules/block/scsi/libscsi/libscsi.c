@@ -229,7 +229,7 @@ error:
 	kinfof("found SCSI device %hhx(%s), vendor %s product %s\n", ident.peripheral, scsi_peripheral2str(ident.peripheral), device->info.vendor, device->info.product);
 
 	device->type = ident.peripheral & SCSI_INQUIRY_PERIPHERAL_TYPE;
-	bus_attach_child(bus, &device->devnode, NULL, UNIT_NOUNIT);
+	bus_add_child(bus, &device->devnode, NULL, UNIT_NONE);
 	return device;
 }
 

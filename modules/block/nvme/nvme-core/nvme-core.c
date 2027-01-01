@@ -59,7 +59,7 @@ nvme_device_t *nvme_create_device(devnode_t *controller, nvme_version_t *version
 	device->version      = *version;
 	device->capabilities = *capabilities;
 
-	bus_attach_child(controller, &device->devnode, "nvme", UNIT_NOUNIT);
+	bus_add_child(controller, &device->devnode, "nvme", UNIT_NONE);
 
 	return device;
 }

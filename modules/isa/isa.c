@@ -96,7 +96,7 @@ static int isa_attach(devnode_t *isa_bus) {
 			if (!irq) continue;
 			bus_add_fixed_resource_desc(&device->devnode, irq->hwirq, 1, RESOURCE_IRQ, PNP_RID_IRQ(j));
 		}
-		bus_attach_child(isa_bus, &device->devnode, NULL, UNIT_NOUNIT);
+		bus_add_child(isa_bus, &device->devnode, NULL, UNIT_NONE);
 	}
 	return 0;
 }

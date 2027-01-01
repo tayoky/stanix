@@ -62,8 +62,10 @@ typedef struct driver {
 int driver_register(driver_t *driver);
 int driver_unregister(driver_t *driver);
 
-devnode_t *bus_attach_child(devnode_t *bus, devnode_t *child, const char *name, int unit);
+devnode_t *bus_add_child(devnode_t *bus, devnode_t *child, const char *name, int unit);
 int bus_delete_child(devnode_t *bus, devnode_t *child);
+
+devnode_t *device_get(const char *name, int unit);
 
 devnode_t *device_allocate(void);
 int device_probe_driver(devnode_t *device, driver_t *driver);
@@ -250,6 +252,7 @@ static inline void device_deactivate_resource(devnode_t *devnode, resource_t *re
 void bus_set_root(devnode_t *bus);
 devnode_t *bus_get_root(void);
 void init_bus(void);
-extern list_t devnodes;
+extern rwsem_t devnodes_lock;
+extern list_t devnodes ATTR_GUARDED_BY(&devnodes_lock);
 
 #endif

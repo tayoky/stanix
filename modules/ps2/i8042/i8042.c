@@ -235,7 +235,7 @@ static int init_i8042(int argc, char **argv) {
 	driver_register(&i8042_driver.driver);
 
 	// hardly attach a i8042 bus to root
-	bus_attach_child(bus_get_root(), NULL, "ps2", UNIT_NOUNIT);
+	bus_add_child(bus_get_root(), NULL, "ps2", UNIT_NONE);
 
 	return 0;
 }

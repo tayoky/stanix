@@ -295,7 +295,7 @@ static ata_device_t *ide_channel_create_child(ide_channel_t *channel, devnode_t 
 	device->channel = bus;
 	device->signature = signature;
 
-	bus_attach_child(bus, &device->devnode, NULL, UNIT_NOUNIT);
+	bus_add_child(bus, &device->devnode, NULL, UNIT_NONE);
 	return device;
 }
 

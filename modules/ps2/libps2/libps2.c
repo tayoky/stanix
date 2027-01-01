@@ -67,7 +67,7 @@ int ps2_add_device(devnode_t *controller, ps2_dev_t *device) {
 	kinfof("found device : %s\n", ps2_device_type_to_string(&device->device_id, buf, sizeof(buf)));
 
 
-	bus_attach_child(controller, &device->devnode, NULL, UNIT_NOUNIT);
+	bus_add_child(controller, &device->devnode, NULL, UNIT_NONE);
 	return 0;
 }
 
