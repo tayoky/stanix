@@ -6,7 +6,7 @@ Third party ports are installed in /usr/local.
 See the documentation in /usr/share/doc or at https://tayoky.github.io/stanix or the repo at https://github.com/tayoky/stanix for more informations.
 
 the Stanix operating system
-Copyright (C) 2024 - 2026 Tayoky
+Copyright (C) 2024 - 2027 Tayoky
 		
 This program is free software: you can redistribute it and/or modify
 it under the terms of the GNU General Public License as published by

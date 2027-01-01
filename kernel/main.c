@@ -43,7 +43,7 @@
 
 static void print_license(void) {
 	kinfof("the STANIX kernel\n");
-	kinfof("Copyright (C) 2024 - 2026 Tayoky\n");
+	kinfof("Copyright (C) 2024 - 2027 Tayoky\n");
 	kinfof("\n");
 	kinfof("This program is free software: you can redistribute it and/or modify\n");
 	kinfof("it under the terms of the GNU General Public License as published by\n");
