@@ -1,19 +1,23 @@
-#ifndef PCI_H
-#define PCI_H
+#ifndef MODULE_PCI_H
+#define MODULE_PCI_H
 
 #include <kernel/bus.h>
 #include <stdint.h>
 
+typedef struct pci_addr {
+	uint8_t bus;
+	uint8_t device;
+	uint8_t function;
+} pci_addr_t;
+
 typedef struct pci_dev {
 	devnode_t devnode;
+	pci_addr_t addr;
 	uint16_t vendor_id;
 	uint16_t device_id;
 	uint8_t class;
 	uint8_t subclass;
 	uint8_t prog_if;
-	uint8_t bus;
-	uint8_t device;
-	uint8_t function;
 	uint8_t msi_offset;
 	uint8_t msix_offset;
 } pci_dev_t;
@@ -41,6 +45,12 @@ typedef struct pci_dev {
 #define PCI_CONFIG_BASE_CLASS  0x0B
 #define PCI_CONFIG_HEADER_TYPE 0x0E
 
+#define PCI_CONFIG_HEADER_TYPE_DEVICE             0x00
+#define PCI_CONFIG_HEADER_TYPE_PCI_PCI_BRIDGE     0x01
+#define PCI_CONFIG_HEADER_TYPE_PCI_CARDBUS_BRIDGE 0x02
+#define PCI_CONFIG_HEADER_TYPE_MASK               0x7f
+#define PCI_CONFIG_HEADER_TYPE_MULTI_FUNCTION     0x80
+
 #define PCI_COMMAND_IO_SPACE          (1U << 0)
 #define PCI_COMMAND_MEMORY_SPACE      (1U << 1)
 #define PCI_COMMAND_BUS_MASTER        (1U << 2)
@@ -61,12 +71,22 @@ typedef struct pci_dev {
 #define PCI_CONFIG_BAR3         0x20
 #define PCI_CONFIG_BAR4         0x22
 #define PCI_CONFIG_BAR5         0x24
+#define PCI_CONFIG_BAR(x)       (PCI_CONFIG_BAR0 + 4 * (x))
 #define PCI_CONFIG_CAPABILITIES 0x34
 #define PCI_CONFIG_INT_LINE     0x3C
 #define PCI_CONFIG_INT_PIN      0x3D
 
+#define PCI_CONFIG_BAR_IO            (1U << 0)
+#define PCI_CONFIG_BAR_IO_BASE       (~0x3ULL) 
+#define PCI_CONFIG_BAR_PREFETCHABLE  (1U << 3)
+#define PCI_CONFIG_BAR_MEMORY_TYPE   (3U << 1)
+#define PCI_CONFIG_BAR_MEMORY_32BITS (0U << 1)
+#define PCI_CONFIG_BAR_MEMORY_1MB    (1U << 1)
+#define PCI_CONFIG_BAR_MEMORY_64BITS (2U << 1)
+#define PCI_CONFIG_BAR_MEMORY_BASE   (~0xfULL)
+
 // header type 0x01 (PCI to PCI bridge)
-#define PCI_CONFIG_BUS_NUMBER 0x18
+#define PCI_CONFIG_BUS_NUMBER 0x19
 
 #define PCI_CAP_MSI                0x5
 #define PCI_CAP_MSI_MSG_CONTROL    0x02
@@ -82,47 +102,31 @@ typedef struct pci_dev {
 
 /**
  * @brief read a aligned dword from a pci device configuration space
- * @param bus the bus device is on
- * @param device the slot of the device onto the bus
- * @param function the selected function of the device
+ * @param addr the address of the device function
  * @param offset address to read (inside the configuration space) MUST BE ALIGNED
  * @return the dword read from the configuration space
  */
-uint32_t pci_config_read32(uint8_t bus, uint8_t device, uint8_t function, uint8_t offset);
+uint32_t pci_addr_config_read32(pci_addr_t *addr, uint8_t offset);
 
 /**
  * @brief read a aligned word from a pci device configuration space
- * @param bus the bus device is on
- * @param device the slot of the device onto the bus
- * @param function the selected function of the device
+ * @param addr the address of the device function
  * @param offset address to read (inside the configuration space) MUST BE ALIGNED
  * @return the word read from the configuration space
  */
-uint16_t pci_config_read16(uint8_t bus, uint8_t device, uint8_t function, uint8_t offset);
+uint16_t pci_addr_config_read16(pci_addr_t *addr, uint8_t offset);
 
 /**
  * @brief read a byte from a pci device configuration space
- * @param bus the bus device is on
- * @param device the slot of the device onto the bus
- * @param function the selected function of the device
+ * @param addr the address of the device function
  * @param offset address to read (inside the configuration space)
  * @return the byte read from the configuration space
  */
-uint8_t pci_config_read8(uint8_t bus, uint8_t device, uint8_t function, uint8_t offset);
+uint8_t pci_addr_config_read8(pci_addr_t *addr, uint8_t offset);
 
 
-void pci_config_write32(uint8_t bus, uint8_t device, uint8_t function, uint8_t offset, uint32_t data);
-void pci_config_write16(uint8_t bus, uint8_t device, uint8_t function, uint8_t offset, uint16_t data);
-void pci_config_write8(uint8_t bus, uint8_t device, uint8_t function, uint8_t offset, uint8_t data);
-
-// OLD
-uintptr_t pci_get_bar(pci_dev_t *addr, int ioport, int BAR);
-
-/**
- * @brief call a function for each pci device
- * @param func the function called for each pci device
- * @param arg an argument pass to the function
- */
-void pci_foreach(void (*func)(uint8_t, uint8_t, uint8_t, void *), void *arg);
+void pci_addr_config_write32(pci_addr_t *addr, uint8_t offset, uint32_t data);
+void pci_addr_config_write16(pci_addr_t *addr, uint8_t offset, uint16_t data);
+void pci_addr_config_write8(pci_addr_t *addr, uint8_t offset, uint8_t data);
 
 #endif

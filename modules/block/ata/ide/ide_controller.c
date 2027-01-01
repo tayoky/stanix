@@ -16,7 +16,7 @@ static int ide_controller_pci_probe(devnode_t *devnode) {
 	pci_dev_t *pci_dev = container_of(devnode, pci_dev_t, devnode);
 	if (devnode->type != BUS_PCI) return 0;
 	if ((pci_dev->class == 1) && ((pci_dev->subclass == 5) || (pci_dev->subclass == 1))) {
-		kdebugf("found IDE controller on %d:%d:%d\n", pci_dev->bus, pci_dev->device, pci_dev->function);
+		kdebugf("found IDE controller on %d:%d:%d\n", pci_dev->addr.bus, pci_dev->addr.device, pci_dev->addr.function);
 		return 1;
 	}
 	return 0;
@@ -26,9 +26,6 @@ static int ide_controller_pci_attach(devnode_t *devnode) {
 	ide_controller_t *controller = devnode->private;
 	pci_dev_t *pci_dev = container_of(devnode, pci_dev_t, devnode);
 	uint8_t prog_if    = pci_dev->prog_if;
-	uint8_t bus        = pci_dev->bus;
-	uint8_t device     = pci_dev->device;
-	uint8_t function   = pci_dev->function;
 
 	// we prefer PCI native mode
 	if (!(prog_if & PROG_IF_CHANNEL1_NATIVE)) {
@@ -47,8 +44,8 @@ static int ide_controller_pci_attach(devnode_t *devnode) {
 	}
 
 	// write new prog if
-	pci_config_write8(bus, device, function, PCI_CONFIG_PROG_IF, prog_if);
-	prog_if = pci_dev->prog_if = pci_config_read8(bus, device, function, PCI_CONFIG_PROG_IF);
+	pci_addr_config_write8(&pci_dev->addr, PCI_CONFIG_PROG_IF, prog_if);
+	prog_if = pci_dev->prog_if = pci_addr_config_read8(&pci_dev->addr, PCI_CONFIG_PROG_IF);
 
 	// probe resources
 	if (prog_if & PROG_IF_CHANNEL1_NATIVE) {

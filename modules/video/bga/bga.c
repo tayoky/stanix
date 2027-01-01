@@ -133,6 +133,7 @@ static int bga_probe(devnode_t *devnode) {
 	return 0;
 }
 
+// TODO : better error handling
 static int bga_attach(devnode_t *devnode) {
 	pci_dev_t *pci_dev = container_of(devnode, pci_dev_t, devnode);
 
@@ -163,13 +164,7 @@ static int bga_attach(devnode_t *devnode) {
 		gpu->card.vram_size = 8 * 1024 * 1024;
 	}
 
-	// TODO : use resource and better error handling
-	gpu->vram_mmio = pci_get_bar(pci_dev, 0, 0);
-	if (gpu->vram_mmio == PCI_INVALID_BAR) {
-		kstatusf("BGA card has an invalid BAR\n");
-		kfree(gpu);
-		return -EIO;
-	}
+	gpu->vram_mmio = resource_get_vaddr(bga->vram_res);
 	gpu->ops = &bga_ops;
 	gpu->device.devnode = devnode;
 
