@@ -20,23 +20,23 @@ devnode_t *bus_get_root(void) {
 	return root_bus;
 }
 
+static int device_constructor(zone_t *zone, void *ptr) {
+	(void)zone;
+	memset(ptr, 0, sizeof(devnode_t));
+	return 0;
+}
+
 void init_bus(void) {
 	rwsem_init(&devnodes_lock);
 	zone_init(&resources_zone, sizeof(resource_t), "resources");
 	zone_init(&devnodes_zone, sizeof(devnode_t), "devnodes");
+	devnodes_zone.constructor = device_constructor;
 	init_devclass();
 
 	// create root dev
-	root_bus = device_allocate();
+	root_bus = zone_alloc(&devnodes_zone);
 	device_set_name(root_bus, "root", UNIT_ALLOCATE);
 	list_append(&devnodes, &root_bus->list_node);
-}
-
-devnode_t *device_allocate(void) {
-	devnode_t *device = zone_alloc(&devnodes_zone);
-	if (!device) return NULL;
-	memset(device, 0, sizeof(devnode_t));
-	return device;
 }
 
 static void device_attempt_attach_with(devnode_t *device, driver_t *driver) {
@@ -152,18 +152,14 @@ int bus_identify_children(devnode_t *bus) {
 	return ret;
 }
 
-devnode_t *bus_add_child(devnode_t *bus, devnode_t *child, const char *name, int unit) {
-	int is_allocated = 0;
-	if (!child) {
-		// allocate one ourself
-		child = device_allocate();
-		if (!child) return NULL;
-		is_allocated = 1;
-	}
+devnode_t *bus_add_child(devnode_t *bus, void *properties, const char *name, int unit) {
+	devnode_t *child = zone_alloc(&devnodes_zone);
+	if (!child) return NULL;
 
 	rwsem_acquire_write(&devnodes_lock);
 	mutex_acquire(&child->mutex);
-	child->parent = bus;
+	child->parent     = bus;
+	child->properties = properties;
 	if (name) {
 		kassert(unit != UNIT_NONE);
 		child->devclass = devclass_get_or_create(name);
@@ -182,14 +178,12 @@ devnode_t *bus_add_child(devnode_t *bus, devnode_t *child, const char *name, int
 	mutex_release(&child->mutex);
 	rwsem_release_write(&devnodes_lock);
 
-	// can we find a driver for this device ?
-	device_attach_driver_auto(child);
 	return child;
 
 error:
 	mutex_release(&child->mutex);
-	if (is_allocated) zone_free(&devnodes_zone, child);
 	rwsem_release_write(&devnodes_lock);
+	zone_free(&devnodes_zone, child);
 	return NULL;
 }
 
@@ -210,11 +204,8 @@ int bus_delete_child(devnode_t *bus, devnode_t *child) {
 	rwsem_acquire_write(&devnodes_lock);
 
 	// make sure all children are deleted
-	while (!list_is_empty(&child->children)) {
-		devnode_t *subchild = container_of(child->children.first, devnode_t, node);
-		ret = bus_delete_child(child, subchild);
-		if (ret < 0) goto error;
-	}
+	ret = bus_delete_children(child);
+	if (ret < 0) goto error;
 	
 	ret = device_detach_driver(child);
 	if (ret < 0) goto error;
@@ -226,12 +217,30 @@ int bus_delete_child(devnode_t *bus, devnode_t *child) {
 	list_remove(&devnodes, &child->list_node);
 	list_remove(&bus->children, &child->node);
 
-	// FIXME : could be allocated by another system
 	zone_free(&devnodes_zone, child);
 
 error:
 	rwsem_release_write(&devnodes_lock);
 	return ret;
+}
+
+int bus_delete_children(devnode_t *bus) {
+	int ret = 0;
+	rwsem_acquire_write(&devnodes_lock);
+	while (!list_is_empty(&bus->children)) {
+		devnode_t *child = container_of(bus->children.first, devnode_t, node);
+		ret = bus_delete_child(bus, child);
+		if (ret < 0) break;
+	}
+	rwsem_release_write(&devnodes_lock);
+	return ret;
+}
+
+void bus_publish_child(devnode_t *bus, devnode_t *child) {
+	kassert(child->parent == bus);
+	(void)bus;
+	child->flags |= DEVNODE_PUBLISHED;
+	device_attach_driver_auto(child);
 }
 
 static resource_t *__helper_bus_allocate_resource(devnode_t *bus, devnode_t *devnode, resource_request_t *request, int rid) {
@@ -306,6 +315,10 @@ static int driver_support_bus(driver_t *driver, devclass_t *bus_type) {
 
 int device_probe_driver(devnode_t *device, driver_t *driver) {
 	mutex_acquire(&device->mutex);
+	if (!(device->flags & DEVNODE_PUBLISHED)) {
+		mutex_release(&device->mutex);
+		return -EINVAL;
+	}
 	if (device->flags & DEVNODE_FIXEDNAME) {
 		// the driver must have a matching devclass
 		if (device->devclass != driver->devclass) {

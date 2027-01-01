@@ -75,7 +75,7 @@ error:
 }
 
 static int ps2_kb_probe(devnode_t *devnode) {
-	ps2_dev_t *ps2_dev = container_of(devnode, ps2_dev_t, devnode);
+	ps2_dev_t *ps2_dev = devnode->properties;
 	if (devnode->type != BUS_PS2) return 0;
 
 	switch (ps2_dev->device_id[0]) {
@@ -90,7 +90,7 @@ static int ps2_kb_probe(devnode_t *devnode) {
 }
 
 static int ps2_kb_attach(devnode_t *devnode) {
-	ps2_dev_t *ps2_dev   = container_of(devnode, ps2_dev_t, devnode);
+	ps2_dev_t *ps2_dev   = devnode->properties;
 	ps2_kb_t *keyboard = devnode->private;
 
 	// reset the device

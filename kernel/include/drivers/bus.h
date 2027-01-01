@@ -25,15 +25,16 @@ struct devnode {
 	struct device *device;
 	driver_t *driver;
 	void *private;
+	void *properties;
 	devclass_t *devclass;
 	char *name; // address name
 	char cached_name[32];
 	int unit;
 	int flags;
-	int type;
 };
 
 #define DEVNODE_FIXEDNAME 0x01 // name given by bus
+#define DEVNODE_PUBLISHED 0x02 // the device has been published and is ready
 
 struct driver {
 	list_node_t node;
@@ -57,22 +58,18 @@ struct driver {
 
 #define BUSES(...) (const char *[]){__VA_ARGS__, NULL}
 
-#define BUS_PCI 1
-#define BUS_PS2 2
-#define BUS_USB 3
-#define BUS_ISA 4
-
 int driver_register(driver_t *driver);
 int driver_unregister(driver_t *driver);
 
 int bus_identify_driver(devnode_t *bus, driver_t *driver);
 int bus_identify_children(devnode_t *bus);
-devnode_t *bus_add_child(devnode_t *bus, devnode_t *child, const char *name, int unit);
+devnode_t *bus_add_child(devnode_t *bus, void *properties, const char *name, int unit);
 int bus_delete_child(devnode_t *bus, devnode_t *child);
+int bus_delete_children(devnode_t *bus);
+void bus_publish_child(devnode_t *bus, devnode_t *child);
 
 devnode_t *device_get(const char *name, int unit);
 
-devnode_t *device_allocate(void);
 int device_probe_driver(devnode_t *device, driver_t *driver);
 int device_attach_driver(devnode_t *device, driver_t *driver);
 int device_attach_driver_auto(devnode_t *device);

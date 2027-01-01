@@ -241,19 +241,17 @@ typedef struct scsi_read_capacity16_data {
 	uint8_t reserved[16];
 } __attribute__((packed)) scsi_read_capacity16_data_t;
 
-typedef struct scsi_device {
-	devnode_t devnode;
+typedef struct scsi_properties {
 	device_info_t info;
-	devnode_t *bus;
 	int type;
-} scsi_device_t;
+} scsi_properties_t;
 
 typedef struct scsi_command {
 	ioreq_t ioreq;
 	iobuf_t iobuf;
 	scsi_generic_t data;
 	size_t data_length;
-	scsi_device_t *device;
+	devnode_t *devnode;
 	uint8_t flags;
 } scsi_command_t;
 
@@ -262,14 +260,15 @@ typedef struct scsi_command {
 
 typedef struct scsi_driver {
 	driver_t driver;
-	int (*submit_scsi_command)(devnode_t *channel, scsi_device_t *device, scsi_command_t *command);
+	int (*submit_scsi_command)(devnode_t *channel, scsi_properties_t *device, scsi_command_t *command);
 } scsi_driver_t;
 
-scsi_command_t *scsi_create_command(scsi_device_t *device, void *data, size_t size);
-scsi_command_t *scsi_create_read_command(scsi_device_t *device, size_t lba, size_t transfer_length, uint8_t flags);
-int scsi_read_capacity(scsi_device_t *device, size_t *sector_size, size_t *sectors_count);
+scsi_command_t *scsi_create_command(devnode_t *devnode, void *data, size_t size);
+scsi_command_t *scsi_create_read_command(devnode_t *devnode, size_t lba, size_t transfer_length, uint8_t flags);
+int scsi_read_capacity(devnode_t *devnode, size_t *sector_size, size_t *sectors_count);
 void scsi_print_command(scsi_command_t *command);
 
-scsi_device_t *scsi_create_device(devnode_t *bus);
+devnode_t *scsi_create_device(devnode_t *bus);
+void scsi_destroy_device(devnode_t *devnode);
 
 #endif

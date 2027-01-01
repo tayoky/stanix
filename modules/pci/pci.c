@@ -75,23 +75,23 @@ void pci_addr_config_write8(pci_addr_t *addr, uint8_t offset, uint8_t data) {
 	pci_addr_config_write32(addr, offset & ~3U, new_data);
 }
 
-static uint64_t pci_read_bar(pci_dev_t *pci_dev, int bar) {
-	uint64_t value = pci_addr_config_read32(&pci_dev->addr, PCI_CONFIG_BAR(bar));
+static uint64_t pci_read_bar(pci_properties_t *pci_properties, int bar) {
+	uint64_t value = pci_addr_config_read32(&pci_properties->addr, PCI_CONFIG_BAR(bar));
 	if (value & PCI_CONFIG_BAR_IO) return value;
 	if ((value & PCI_CONFIG_BAR_MEMORY_64BITS)) {
 		if (bar == 5) {
 			// BAR5 cannot be 64 bits cause it's the last
 			return 0;
 		}
-		value |= (uint64_t)pci_addr_config_read32(&pci_dev->addr, PCI_CONFIG_BAR(bar + 1)) << 32;
+		value |= (uint64_t)pci_addr_config_read32(&pci_properties->addr, PCI_CONFIG_BAR(bar + 1)) << 32;
 	}
 	return value;
 }
 
-static void pci_write_bar(pci_dev_t *pci_dev, int bar, bool is_64bits, uint64_t bar_value) {
-	pci_addr_config_write32(&pci_dev->addr, PCI_CONFIG_BAR(bar), bar_value);
+static void pci_write_bar(pci_properties_t *pci_properties, int bar, bool is_64bits, uint64_t bar_value) {
+	pci_addr_config_write32(&pci_properties->addr, PCI_CONFIG_BAR(bar), bar_value);
 	if (is_64bits) {
-		pci_addr_config_write32(&pci_dev->addr, PCI_CONFIG_BAR(bar + 1), bar_value >> 32);
+		pci_addr_config_write32(&pci_properties->addr, PCI_CONFIG_BAR(bar + 1), bar_value >> 32);
 	}
 }
 
@@ -140,8 +140,9 @@ static bool pci_bar_is_64bits(uint64_t bar_value) {
 	return (bar_value & PCI_CONFIG_BAR_MEMORY_TYPE) == PCI_CONFIG_BAR_MEMORY_64BITS;
 }
 
-static size_t pci_parse_bar(pci_dev_t *pci_dev, int bar) {
-	uint64_t bar_value = pci_read_bar(pci_dev, bar);
+static size_t pci_parse_bar(devnode_t *devnode, int bar) {
+	pci_properties_t *properties = devnode->properties;
+	uint64_t bar_value = pci_read_bar(properties, bar);
 	bool is_64bits     = pci_bar_is_64bits(bar_value);
 
 	size_t base = pci_bar_base(bar_value);
@@ -150,14 +151,14 @@ static size_t pci_parse_bar(pci_dev_t *pci_dev, int bar) {
 		base = RESOURCE_ANY_START;
 	}
 
-	pci_write_bar(pci_dev, bar, is_64bits, UINT64_MAX);
-	uint64_t readback = pci_read_bar(pci_dev, bar);
+	pci_write_bar(properties, bar, is_64bits, UINT64_MAX);
+	uint64_t readback = pci_read_bar(properties, bar);
 	readback = pci_bar_base(readback);
 
 	// restore
-	pci_addr_config_write32(&pci_dev->addr, PCI_CONFIG_BAR(bar), bar_value);
+	pci_addr_config_write32(&properties->addr, PCI_CONFIG_BAR(bar), bar_value);
 	if (is_64bits) {
-		pci_addr_config_write32(&pci_dev->addr, PCI_CONFIG_BAR(bar + 1), bar_value >> 32);
+		pci_addr_config_write32(&properties->addr, PCI_CONFIG_BAR(bar + 1), bar_value >> 32);
 	}
 
 
@@ -186,13 +187,14 @@ static size_t pci_parse_bar(pci_dev_t *pci_dev, int bar) {
 	if (request.align < minimum_align) request.align = minimum_align;
 	request.flags = pci_bar_resource_type(bar_value);
 	
-	bus_add_resource_desc(&pci_dev->devnode, &request, PCI_RID_BAR(bar));
+	bus_add_resource_desc(&properties->devnode, &request, PCI_RID_BAR(bar));
 finish:
 	return is_64bits ? 2 : 1;
 }
 
-static int pci_set_bar(pci_dev_t *pci_dev, int bar, resource_t *resource) {
-	uint64_t bar_value = pci_read_bar(pci_dev, bar);
+static int pci_set_bar(devnode_t *devnode, int bar, resource_t *resource) {
+	pci_properties_t *properties = devnode->properties;
+	uint64_t bar_value = pci_read_bar(properties, bar);
 	bool is_64bits     = pci_bar_is_64bits(bar_value);
 
 	if ((resource->flags & RESOURCE_TYPE) != pci_bar_resource_type(bar_value)) {
@@ -200,23 +202,25 @@ static int pci_set_bar(pci_dev_t *pci_dev, int bar, resource_t *resource) {
 	}
 
 	// write the new BAR
-	pci_write_bar(pci_dev, bar, is_64bits, resource->start);
+	pci_write_bar(properties, bar, is_64bits, resource->start);
 	return 0;
 }
 
-static void pci_set_irq_line(pci_dev_t *pci_dev, resource_t *resource) {
+static void pci_set_irq_line(devnode_t *devnode, resource_t *resource) {
+	pci_properties_t *properties = devnode->properties;
 	irq_t *irq = resource_get_irq(resource, 0);
-	pci_addr_config_write8(&pci_dev->addr, PCI_CONFIG_INT_LINE, irq->hwirq);
+	pci_addr_config_write8(&properties->addr, PCI_CONFIG_INT_LINE, irq->hwirq);
 }
 
-static void pci_parse_msi(pci_dev_t *pci_dev) {
+static void pci_parse_msi(devnode_t *devnode) {
+	pci_properties_t *properties = devnode->properties;
 	// on startup disable msi and mask everything
-	uint8_t message_control = pci_addr_config_read8(&pci_dev->addr, pci_dev->msi_offset + PCI_CAP_MSI_MSG_CONTROL);
+	uint8_t message_control = pci_addr_config_read8(&properties->addr, properties->msi_offset + PCI_CAP_MSI_MSG_CONTROL);
 	message_control &= ~PCI_CAP_MSI_MSG_CONTROL_ENABLE;
 	message_control |= PCI_CAP_MSI_MSG_CONTROL_64BIT;
-	pci_addr_config_write8(&pci_dev->addr, pci_dev->msi_offset + PCI_CAP_MSI_MSG_CONTROL, message_control);
+	pci_addr_config_write8(&properties->addr, properties->msi_offset + PCI_CAP_MSI_MSG_CONTROL, message_control);
 
-	pci_addr_config_write32(&pci_dev->addr, pci_dev->msi_offset + PCI_CAP_MSI_MASK, 0xffffffff);
+	pci_addr_config_write32(&properties->addr, properties->msi_offset + PCI_CAP_MSI_MASK, 0xffffffff);
 
 	uint8_t interrupts_count = 1U << ((message_control >> 1) & 0x7U);
 	kinfof("found msi with %hhu interrupts\n", interrupts_count);
@@ -227,38 +231,41 @@ static void pci_parse_msi(pci_dev_t *pci_dev) {
 		.align = interrupts_count,
 		.flags = RESOURCE_IRQ,
 	};
-	bus_add_resource_desc(&pci_dev->devnode, &request, PCI_RID_MSI);
+	bus_add_resource_desc(&properties->devnode, &request, PCI_RID_MSI);
 }
 
-static void pci_set_msi(pci_dev_t *pci_dev, resource_t *resource) {
+static void pci_set_msi(devnode_t *devnode, resource_t *resource) {
+	pci_properties_t *properties = devnode->properties;
 	irq_t *irq = resource_get_irq(resource, 0);
 	uintptr_t addr = irq_msi_get_address(irq);
 	uint32_t data  = irq_msi_get_data(irq);
-	pci_addr_config_write32(&pci_dev->addr, pci_dev->msi_offset + PCI_CAP_MSI_MSG_ADDR_LOW,  addr & 0xffffffff);
-	pci_addr_config_write32(&pci_dev->addr, pci_dev->msi_offset + PCI_CAP_MSI_MSG_ADDR_HIGH, (addr >> 32) & 0xffffffff);
-	pci_addr_config_write32(&pci_dev->addr, pci_dev->msi_offset + PCI_CAP_MSI_MSG_DATA, data);
+	pci_addr_config_write32(&properties->addr, properties->msi_offset + PCI_CAP_MSI_MSG_ADDR_LOW,  addr & 0xffffffff);
+	pci_addr_config_write32(&properties->addr, properties->msi_offset + PCI_CAP_MSI_MSG_ADDR_HIGH, (addr >> 32) & 0xffffffff);
+	pci_addr_config_write32(&properties->addr, properties->msi_offset + PCI_CAP_MSI_MSG_DATA, data);
 }
 
-static void pci_parse_capabilities(pci_dev_t *pci_dev) {
+static void pci_parse_capabilities(devnode_t *devnode) {
+	pci_properties_t *properties = devnode->properties;
+
 	// we have a capability list
-	uint8_t current = pci_addr_config_read8(&pci_dev->addr, PCI_CONFIG_CAPABILITIES) & ~3U;
+	uint8_t current = pci_addr_config_read8(&properties->addr, PCI_CONFIG_CAPABILITIES) & ~3U;
 	while (current) {
-		uint8_t id = pci_addr_config_read8(&pci_dev->addr, current);
+		uint8_t id = pci_addr_config_read8(&properties->addr, current);
 		switch (id) {
 		case PCI_CAP_MSI:
-			if (pci_dev->msi_offset) {
+			if (properties->msi_offset) {
 				// multiple msi capabilities ???
 				// invalid
 				kwarningf("multiple msi capabilities");
 				return;
 			}
-			pci_dev->msi_offset = current;
+			properties->msi_offset = current;
 			break;
 		}
-		current = pci_addr_config_read8(&pci_dev->addr, current + 1) & ~3U;
+		current = pci_addr_config_read8(&properties->addr, current + 1) & ~3U;
 	}
-	if (pci_dev->msi_offset) {
-		pci_parse_msi(pci_dev);
+	if (properties->msi_offset) {
+		pci_parse_msi(properties);
 	}
 }
 
@@ -267,33 +274,33 @@ static void pci_create_child(devnode_t *pci_bus, pci_addr_t *addr) {
 	uint16_t device_id = pci_addr_config_read16(addr, PCI_CONFIG_DEVICE_ID);
 	kdebugf("found %hhu:%hhu:%hhu vendor id : %hx device id : %hx\n", addr->bus, addr->device, addr->function, vendor_id, device_id);
 	
-	// setup the pci_dev
-	pci_dev_t *pci_dev = kmalloc(sizeof(pci_dev_t));
-	memset(pci_dev, 0, sizeof(pci_dev_t));
-	pci_dev->devnode.type = BUS_PCI;
-	pci_dev->device_id    = device_id;
-	pci_dev->vendor_id    = vendor_id;
-	pci_dev->class        = pci_addr_config_read8(addr, PCI_CONFIG_BASE_CLASS);
-	pci_dev->subclass     = pci_addr_config_read8(addr, PCI_CONFIG_SUB_CLASS);
-	pci_dev->prog_if      = pci_addr_config_read8(addr, PCI_CONFIG_PROG_IF);
-	pci_dev->addr         = *addr;
+	// setup the properties
+	pci_properties_t *properties = kmalloc(sizeof(pci_properties_t));
+	memset(properties, 0, sizeof(pci_properties_t));
+	properties->device_id = device_id;
+	properties->vendor_id = vendor_id;
+	properties->class     = pci_addr_config_read8(addr, PCI_CONFIG_BASE_CLASS);
+	properties->subclass  = pci_addr_config_read8(addr, PCI_CONFIG_SUB_CLASS);
+	properties->prog_if   = pci_addr_config_read8(addr, PCI_CONFIG_PROG_IF);
+	properties->addr      = *addr;
+	
+	devnode_t *child = bus_add_child(pci_bus, properties, NULL, UNIT_NONE);
 
 	// resource discovery time
 	for (int i = 0; i < 6;) {
-		i += pci_parse_bar(pci_dev, i);
+		i += pci_parse_bar(child, i);
 	}
 
-	// parse capabilitied before irq line
+	// parse capabilities before irq line
 	// so that we take MSI over the irq line
-	uint8_t status = pci_addr_config_read8(&pci_dev->addr, PCI_CONFIG_STATUS);
+	uint8_t status = pci_addr_config_read8(&properties->addr, PCI_CONFIG_STATUS);
 	if (status & PCI_STATUS_CAPABILITY_LIST) {
-		pci_parse_capabilities(pci_dev);
+		pci_parse_capabilities(child);
 	}
 
 	// discover irq line
-	bus_add_size_resource_desc(&pci_dev->devnode, 1, RESOURCE_IRQ, PCI_RID_IRQ_LINE);
+	bus_add_size_resource_desc(&pci_properties->devnode, 1, RESOURCE_IRQ, PCI_RID_IRQ_LINE);
 
-	bus_add_child(pci_bus, &pci_dev->devnode, NULL, UNIT_NONE);
 }
 
 static void pci_scan_bus(devnode_t *pci_bus, uint8_t bus);
@@ -352,19 +359,18 @@ static resource_t *pci_allocate_resource(devnode_t *pci_bus, devnode_t *devnode,
 	if (IS_ERR(resource)) return resource;
 	if (devnode->parent != pci_bus) return resource;
 
-	pci_dev_t *pci_dev = container_of(devnode, pci_dev_t, devnode);
 	switch (resource->flags & RESOURCE_TYPE) {
 	case RESOURCE_IRQ:
 		if (rid == PCI_RID_IRQ_LINE) {
-			pci_set_irq_line(pci_dev, resource);
+			pci_set_irq_line(devnode, resource);
 		} else if (rid == PCI_RID_MSI) {
-			pci_set_msi(pci_dev, resource);
+			pci_set_msi(devnode, resource);
 		}
 		break;
 	case RESOURCE_IOPORT:
 	case RESOURCE_MEMORY:
 		if (rid >= PCI_RID_BAR0 && rid <= PCI_RID_BAR5) {
-			pci_set_bar(pci_dev, rid - PCI_RID_BAR0, resource);
+			pci_set_bar(devnode, rid - PCI_RID_BAR0, resource);
 		}
 		break;
 	}

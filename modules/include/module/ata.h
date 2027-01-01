@@ -90,12 +90,9 @@ typedef struct ata_common_ident {
 
 struct ata_driver;
 
-typedef struct ata_device {
-	devnode_t devnode;
-	list_t pending_commands;
-	devnode_t *channel;
+typedef struct ata_properties {
 	uint32_t signature;
-} ata_device_t;
+} ata_properties_t;
 
 typedef struct ata_regs {
 	uint8_t command;
@@ -115,7 +112,7 @@ typedef struct ata_command {
 	ioreq_t ioreq;
 	iobuf_t iobuf;
 	ata_regs_t regs;
-	ata_device_t *device;
+	devnode_t *devnode;
 	uint8_t flags;
 	uint8_t packet[16];
 	uint8_t packet_length;
@@ -130,14 +127,14 @@ typedef struct ata_command {
 
 typedef struct ata_driver {
 	driver_t driver;
-	int (*submit_ata_command)(devnode_t *channel, ata_device_t *device, ata_command_t *command);
+	int (*submit_ata_command)(devnode_t *channel, devnode_t *devnode, ata_command_t *command);
 } ata_driver_t;
 
 #define ATA_BUSES BUSES("ide_channel")
 
-ata_command_t *ata_create_command(ata_device_t *device);
-ata_command_t *ata_create_lba48_command(ata_device_t *device, uint8_t opcode, size_t lba, uint16_t sectors_count);
-ata_command_t *ata_create_lba28_command(ata_device_t *device, uint8_t opcode, size_t lba, uint8_t sectors_count);
+ata_command_t *ata_create_command(devnode_t *devnode);
+ata_command_t *ata_create_lba48_command(devnode_t *devnode, uint8_t opcode, size_t lba, uint16_t sectors_count);
+ata_command_t *ata_create_lba28_command(devnode_t *devnode, uint8_t opcode, size_t lba, uint8_t sectors_count);
 
 void ata_parse_common_ident(ata_common_ident_t *common_ident, ata_ident_t *ident);
 

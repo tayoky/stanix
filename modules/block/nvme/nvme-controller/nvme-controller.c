@@ -423,22 +423,22 @@ static int nvme_controller_submit_command(devnode_t *devnode, nvme_device_t *dev
 }
 
 static int nvme_controller_probe(devnode_t *devnode) {
-	pci_dev_t *pci_dev = container_of(devnode, pci_dev_t, devnode);
-	if (pci_dev->class == 1 && pci_dev->subclass == 8) {
-		kdebugf("found nvme controller on %d:%d:%d\n", pci_dev->addr.bus, pci_dev->addr.device, pci_dev->addr.function);
+	pci_properties_t *properties = devnode->properties;
+	if (properties->class == 1 && properties->subclass == 8) {
+		kdebugf("found nvme controller on %d:%d:%d\n", properties->addr.bus, properties->addr.device, properties->addr.function);
 		return 1;
 	}
 	return 0;
 }
 
 static int nvme_controller_attach(devnode_t *devnode) {
-	pci_dev_t *pci_dev = container_of(devnode, pci_dev_t, devnode);
+	pci_properties_t *properties = devnode->properties;
 
 	// enable bus mastering and memory space
-	uint16_t command = pci_addr_config_read16(&pci_dev->addr, PCI_CONFIG_COMMAND);
+	uint16_t command = pci_addr_config_read16(&properties->addr, PCI_CONFIG_COMMAND);
 	command |= PCI_COMMAND_BUS_MASTER | PCI_COMMAND_MEMORY_SPACE;
 	command &= ~PCI_COMMAND_IO_SPACE;
-	pci_addr_config_write16(&pci_dev->addr, PCI_CONFIG_COMMAND, command);
+	pci_addr_config_write16(&properties->addr, PCI_CONFIG_COMMAND, command);
 
 	nvme_controller_t *controller = devnode->private;
 	work_init(&controller->work, nvme_controller_irq_line_work);

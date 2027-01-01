@@ -73,15 +73,15 @@ static tty_ops_t serial_ops = {
 
 static int serial_probe(devnode_t *devnode) {
 	if (devnode->type == BUS_PCI) {
-		pci_dev_t *pci_dev = container_of(devnode, pci_dev_t, devnode);
-		if (pci_dev->class != 0x7 || pci_dev->subclass != 0x00 || 
-				(pci_dev->prog_if != 0x2 && pci_dev->prog_if != 0x1)) {
+		pci_properties_t *pci_properties = devnode->properties;
+		if (pci_properties->class != 0x7 || pci_properties->subclass != 0x00 || 
+				(pci_properties->prog_if != 0x2 && pci_properties->prog_if != 0x1)) {
 			// wrong pci device
 			return 0;
 		}
 	} else {
-		pnp_device_t *pnp_device = container_of(devnode, pnp_device_t, devnode);
-		if (strcmp(pnp_device->pnp_id, "PNP0500") && strcmp(pnp_device->pnp_id, "PNP0501")) {
+		pnp_properties_t *pnp_properties = devnode->properties;
+		if (strcmp(pnp_properties->pnp_id, "PNP0500") && strcmp(pnp_properties->pnp_id, "PNP0501")) {
 			// wrong pnp device
 			return 0;
 		}

@@ -44,7 +44,7 @@ static void cdrom_finish_callback(ioreq_t *ioreq, void *data) {
 }
 
 static int cdrom_submit(block_device_t *block_device, block_request_t *request) {
-	scsi_device_t *device = container_of(block_device->device.devnode, scsi_device_t, devnode);
+	scsi_properties_t *device = container_of(block_device->device.devnode, scsi_properties_t, devnode);
 	cdrom_disk_t *disk      = block_device->private;
 
 	// cannot write to a cdrom
@@ -80,7 +80,7 @@ static int cdrom_ioctl(block_device_t *block_device, long req, void *arg) {
 	if (block_device_is_unplugged(block_device)) {
 		return -ENXIO;
 	}
-	scsi_device_t *device = container_of(block_device->device.devnode, scsi_device_t, devnode);
+	scsi_properties_t *device = container_of(block_device->device.devnode, scsi_properties_t, devnode);
 	cdrom_disk_t *disk      = block_device->private;
 	switch (req) {
 	case DEVICE_GET_INFO:
@@ -109,12 +109,12 @@ static block_ops_t cdrom_ops = {
 };
 
 static int cdrom_probe(devnode_t *devnode) {
-	scsi_device_t *device = container_of(devnode, scsi_device_t, devnode);
+	scsi_properties_t *device = devnode->properties;
 	return device->type == SCSI_INQUIRY_PERIPHERAL_TYPE_MMC5;
 }
 
 static int cdrom_attach(devnode_t *devnode) {
-	scsi_device_t *device = container_of(devnode, scsi_device_t, devnode);
+	scsi_properties_t *device = devnode->properties;
 	cdrom_disk_t *disk = devnode->private;
 
 	// send READ TOC and see size of the cdrom

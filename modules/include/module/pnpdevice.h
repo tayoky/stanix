@@ -3,10 +3,9 @@
 
 #include <kernel/bus.h>
 
-typedef struct pnp_device {
-	devnode_t devnode;
+typedef struct pnp_properties {
 	char *pnp_id;
-} pnp_device_t;
+} pnp_properties_t;
 
 #define PNP_RID_IOPORT(x) 100000 + x
 #define PNP_RID_IRQ(x)    200000 + x

@@ -22,8 +22,8 @@ typedef struct ide_channel {
 	resource_t *bmide;
 	resource_t *irq;
 	void *irq_handler;
-	ata_device_t *master;
-	ata_device_t *slave;
+	devnode_t *master;
+	devnode_t *slave;
 	ATOMIC(ata_command_t *) current_command; // write protected by lock
 	volatile size_t bytes_transferred;
 	int ret;

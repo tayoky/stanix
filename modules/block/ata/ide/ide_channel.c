@@ -262,7 +262,7 @@ static int ide_channel_reset(ide_channel_t *channel) {
 	return ide_channel_poll(channel, ATA_SR_BSY, 0);
 }
 
-static ata_device_t *ide_channel_create_child(ide_channel_t *channel, devnode_t *bus, uint8_t drive) {
+static ata_properties_t *ide_channel_create_child(ide_channel_t *channel, devnode_t *bus, uint8_t drive) {
 	// select the drive
 	uint8_t drv_select = ATA_DRV_SELECT_LEGACY | drive;
 	ide_channel_write(channel, IDE_REG_DRV_SELECT, drv_select);
@@ -289,14 +289,14 @@ static ata_device_t *ide_channel_create_child(ide_channel_t *channel, devnode_t 
 	}
 	kdebugf("got signature %08x\n", signature);
 
-	ata_device_t *device = kmalloc(sizeof(ata_device_t));
+	// TODO : free it in ide_channel_child_deleted when we get it
+	ata_properties_t *properties = kmalloc(sizeof(ata_properties_t));
 	if (!device) return NULL;
-	memset(device, 0, sizeof(ata_device_t));
-	device->channel = bus;
-	device->signature = signature;
+	properties->signature = properties;
 
-	bus_add_child(bus, &device->devnode, NULL, UNIT_NONE);
-	return device;
+	devnode_t *child = bus_add_child(bus, properties, NULL, UNIT_NONE);
+	if (!child) kfree(properties);
+	return child;
 }
 
 static int ide_channel_attach(devnode_t *devnode) {
@@ -395,7 +395,7 @@ static int ide_channel_poll_mode(ide_channel_t *channel, ata_command_t *command)
 	return 0;
 }
 
-static int ide_channel_raw_send_ata_command(ide_channel_t *channel, ata_device_t *device, ata_command_t *command) {
+static int ide_channel_raw_send_ata_command(ide_channel_t *channel, devnode_t *devnode, ata_command_t *command) {
 	int ret = ide_channel_poll(channel, ATA_SR_BSY, 0);
 	if (ret < 0) return ret;
 	
@@ -405,7 +405,7 @@ static int ide_channel_raw_send_ata_command(ide_channel_t *channel, ata_device_t
 	// select the drive
 	// TODO : don't reselect if is was already selected
 	uint8_t drv_select = ATA_DRV_SELECT_LEGACY;
-	if (device == channel->slave) {
+	if (devnode == channel->slave) {
 		drv_select |= ATA_DRV_SELECT_SLAVE;
 	}
 	drv_select |= command->regs.device;
@@ -453,7 +453,7 @@ static int ide_channel_raw_send_ata_command(ide_channel_t *channel, ata_device_t
 	}
 }
 
-static int ide_channel_submit_ata_command(devnode_t *bus, ata_device_t *device, ata_command_t *command) {
+static int ide_channel_submit_ata_command(devnode_t *bus, devnode_t *devnode, ata_command_t *command) {
 	ide_channel_t *channel = bus->private;
 	spinlock_acquire(&channel->lock);
 	if (channel->current_command) {
@@ -464,7 +464,7 @@ static int ide_channel_submit_ata_command(devnode_t *bus, ata_device_t *device, 
 	}
 	atomic_store(&channel->current_command, command);
 	spinlock_release(&channel->lock);
-	int ret = ide_channel_raw_send_ata_command(channel, device, command);
+	int ret = ide_channel_raw_send_ata_command(channel, devnode, command);
 	if (ret < 0) {
 		ide_channel_command_finished(channel);
 	}

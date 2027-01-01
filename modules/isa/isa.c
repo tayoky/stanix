@@ -64,8 +64,8 @@ static int isa_probe(devnode_t *devnode) {
 		// child of root (hardcoded)
 		return 1;
 	}
-	pci_dev_t *pci_dev = container_of(devnode, pci_dev_t, devnode);
-	if (pci_dev->class == 0x6 && pci_dev->subclass == 0x1) {
+	pci_properties_t *pci_properties = devnode->properties;
+	if (pci_properties->class == 0x6 && pci_properties->subclass == 0x1) {
 		// PCI to ISA bridge
 		return 1;
 	}
@@ -77,16 +77,17 @@ static int isa_attach(devnode_t *isa_bus) {
 	for (size_t i=0; i<arraylen(isa_probes); i++) {
 		isa_probe_t *attach = &isa_probes[i];
 
-		pnp_device_t *device = kmalloc(sizeof(pnp_device_t));
-		if (!device) return -ENOMEM;
-		memset(device, 0, sizeof(pnp_device_t));
-		device->pnp_id       = (char*)attach->pnp_id;
-		device->devnode.type = BUS_ISA;
+		pnp_properties_t *properties = kmalloc(sizeof(pnp_properties_t));
+		if (!properties) return -ENOMEM;
+		memset(properties, 0, sizeof(pnp_properties_t));
+		properties->pnp_id       = (char*)attach->pnp_id;
+		
+		devnode_t *child = bus_add_child(isa_bus, properties, NULL, UNIT_NONE);
 		
 		// add ioports
 		for (size_t j=0; j<ISA_MAX_IOPORT; j++) {
 			if (!attach->ioports[j].valid) continue;
-			bus_add_fixed_resource_desc(&device->devnode, attach->ioports[j].start, attach->ioports[j].size, RESOURCE_IOPORT, PNP_RID_IOPORT(j));
+			bus_add_fixed_resource_desc(child, attach->ioports[j].start, attach->ioports[j].size, RESOURCE_IOPORT, PNP_RID_IOPORT(j));
 		}
 
 		// add irqs
@@ -94,9 +95,8 @@ static int isa_attach(devnode_t *isa_bus) {
 			if (!attach->irqs[j]) continue;
 			irq_t *irq = irq_get_from_hwirq(main_irq_chip, attach->irqs[j]);
 			if (!irq) continue;
-			bus_add_fixed_resource_desc(&device->devnode, irq->hwirq, 1, RESOURCE_IRQ, PNP_RID_IRQ(j));
+			bus_add_fixed_resource_desc(child, irq->hwirq, 1, RESOURCE_IRQ, PNP_RID_IRQ(j));
 		}
-		bus_add_child(isa_bus, &device->devnode, NULL, UNIT_NONE);
 	}
 	return 0;
 }

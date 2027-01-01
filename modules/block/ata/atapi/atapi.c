@@ -14,16 +14,15 @@ typedef struct atapi_disk {
 } atapi_disk_t;
 
 static int atapi_probe(devnode_t *devnode) {
-	ata_device_t *device = container_of(devnode, ata_device_t, devnode);
-	return device->signature == ATAPI_SIG;
+	ata_properties_t *properties = devnode->properties;
+	return properties->signature == ATAPI_SIG;
 }
 
 static int atapi_attach(devnode_t *devnode) {
-	ata_device_t *device = container_of(devnode, ata_device_t, devnode);
 	atapi_disk_t *disk = devnode->private;
 
 	ata_ident_t ident;
-	ata_command_t *identify = ata_create_command(device);
+	ata_command_t *identify = ata_create_command(devnode);
 	if (!identify) return -ENOMEM;
 	identify->regs.command = ATA_CMD_IDENTIFY_PACKET;
 	identify->flags        = ATA_CMD_READ_BUF;
@@ -48,12 +47,13 @@ static int atapi_attach(devnode_t *devnode) {
 	}
 
 	// spawn SCSI
+	// TODO : scsi_destroy_device on bus_child_deleted
 	if (!scsi_create_device(devnode)) return -ENOMEM;
 	return 0;
 }
 
 static void atapi_detach(devnode_t *devnode) {
-	(void)devnode;
+	bus_delete_children(devnode);
 }
 
 static void atapi_command_finish(ioreq_t *ioreq, void *data) {
@@ -61,9 +61,8 @@ static void atapi_command_finish(ioreq_t *ioreq, void *data) {
 	ioreq_finish(data, ioreq->ret);
 }
 
-static int atapi_submit_scsi_command(devnode_t *devnode, scsi_device_t *scsi_device, scsi_command_t *command) {
-	(void)scsi_device;
-	ata_device_t *device = container_of(devnode, ata_device_t, devnode);
+static int atapi_submit_scsi_command(devnode_t *devnode, devnode_t *child, scsi_command_t *command) {
+	(void)child;
 	atapi_disk_t *disk = devnode->private;
 
 	if (command->data_length > disk->packet_length) {
@@ -72,7 +71,7 @@ static int atapi_submit_scsi_command(devnode_t *devnode, scsi_device_t *scsi_dev
 	}
 
 	// package the scsi command inside a PACKET ata command
-	ata_command_t *ata_command = ata_create_command(device);
+	ata_command_t *ata_command = ata_create_command(devnode);
 	if (!ata_command) return -ENOMEM;
 
 	ata_command->regs.command  = ATA_CMD_PACKET;

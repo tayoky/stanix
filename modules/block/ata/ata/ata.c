@@ -13,6 +13,7 @@
 typedef struct ata_disk {
 	ata_common_ident_t common_ident; 
 	block_device_t *block_device;
+	devnode_t *devnode;
 } ata_disk_t;
 
 static void ata_finish_callback(ioreq_t *ioreq, void *data) {
@@ -22,11 +23,11 @@ static void ata_finish_callback(ioreq_t *ioreq, void *data) {
 }
 
 static int ata_submit(block_device_t *block_device, block_request_t *request) {
-	ata_device_t *device = container_of(block_device->device.devnode, ata_device_t, devnode);
-	ata_disk_t *disk     = block_device->private;
+	ata_disk_t *disk   = block_device->private;
+	devnode_t *devnode = disk->devnode;
 
 	if (request->type == BLOCK_REQUEST_FLUSH) {
-		ata_command_t *command = ata_create_command(device);
+		ata_command_t *command = ata_create_command(devnode);
 		command->regs.command = (disk->common_ident.command_sets & ATA_COMMAND_SETS_LBA48) ? ATA_CMD_CACHE_FLUSH_EXT : ATA_CMD_CACHE_FLUSH;
 
 		ioreq_set_callback(&command->ioreq, ata_finish_callback, request);
@@ -50,7 +51,7 @@ static int ata_submit(block_device_t *block_device, block_request_t *request) {
 		} else {
 			opcode = ATA_CMD_READ_PIO_EXT;
 		}
-		command = ata_create_lba48_command(device, opcode, request->start_sector, request->sectors_count);
+		command = ata_create_lba48_command(devnode, opcode, request->start_sector, request->sectors_count);
 	} else {
 		if (request->sectors_count > 256) {
 			return -ENOTSUP;
@@ -60,7 +61,7 @@ static int ata_submit(block_device_t *block_device, block_request_t *request) {
 		} else {
 			opcode = ATA_CMD_READ_PIO;
 		}
-		command = ata_create_lba28_command(device, opcode, request->start_sector, request->sectors_count);
+		command = ata_create_lba28_command(devnode, opcode, request->start_sector, request->sectors_count);
 	}
 
 	if (request->type == BLOCK_REQUEST_WRITE) {
@@ -98,16 +99,16 @@ static block_ops_t ata_ops = {
 };
 
 static int ata_probe(devnode_t *devnode) {
-	ata_device_t *device = container_of(devnode, ata_device_t, devnode);
-	return device->signature == ATA_SIG;
+	ata_properties_t *properties = devnode->properties;
+	return properties->signature == ATA_SIG;
 }
 
 static int ata_attach(devnode_t *devnode) {
-	ata_device_t *device = container_of(devnode, ata_device_t, devnode);
-	ata_disk_t *disk     = devnode->private;
+	ata_properties_t *properties = devnode->properties;
+	ata_disk_t *disk             = devnode->private;
 
 	ata_ident_t ident;
-	ata_command_t *identify = ata_create_command(device);
+	ata_command_t *identify = ata_create_command(properties);
 	if (!identify) return -ENOMEM;
 	identify->regs.command = ATA_CMD_IDENTIFY;
 	identify->flags = ATA_CMD_READ_BUF;

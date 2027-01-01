@@ -124,9 +124,9 @@ static trm_ops_t bga_ops = {
 };
 
 static int bga_probe(devnode_t *devnode) {
-	pci_dev_t *pci_dev = container_of(devnode, pci_dev_t, devnode);
+	pci_properties_t *properties = devnode->properties;
 	if (devnode->type != BUS_PCI) return 0;
-	if (pci_dev->class == 0x03 && pci_dev->subclass == 0x00 && pci_dev->vendor_id == 0x1234 && pci_dev->device_id == 0x1111) {
+	if (properties->class == 0x03 && properties->subclass == 0x00 && properties->vendor_id == 0x1234 && properties->device_id == 0x1111) {
 		kdebugf("found BGA card\n");
 		return 1;
 	}
@@ -135,8 +135,6 @@ static int bga_probe(devnode_t *devnode) {
 
 // TODO : better error handling
 static int bga_attach(devnode_t *devnode) {
-	pci_dev_t *pci_dev = container_of(devnode, pci_dev_t, devnode);
-
 	// init bga specific stuff
 	bga_t *bga = kmalloc(sizeof(bga_t));
 	memset(bga, 0, sizeof(bga_t));

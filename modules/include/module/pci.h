@@ -10,8 +10,7 @@ typedef struct pci_addr {
 	uint8_t function;
 } pci_addr_t;
 
-typedef struct pci_dev {
-	devnode_t devnode;
+typedef struct pci_properties {
 	pci_addr_t addr;
 	uint16_t vendor_id;
 	uint16_t device_id;
@@ -20,7 +19,7 @@ typedef struct pci_dev {
 	uint8_t prog_if;
 	uint8_t msi_offset;
 	uint8_t msix_offset;
-} pci_dev_t;
+} pci_properties_t;
 
 #define PCI_RID_BAR(n) (1 + (n))
 #define PCI_RID_BAR0   PCI_RID_BAR(0)

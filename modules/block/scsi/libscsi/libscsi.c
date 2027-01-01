@@ -8,11 +8,11 @@ static zone_t scsi_commands_zone;
 
 static int scsi_submit_command(ioreq_t *ioreq) {
 	scsi_command_t *scsi_command = container_of(ioreq, scsi_command_t, ioreq);
-	scsi_driver_t *scsi_driver = container_of(scsi_command->device->bus->driver, scsi_driver_t, driver);
+	scsi_driver_t *scsi_driver = container_of(scsi_command->devnode->parent->driver, scsi_driver_t, driver);
 	kdebugf("send ");
 	scsi_print_command(scsi_command);
 	kout_format("\n");
-	return scsi_driver->submit_scsi_command(scsi_command->device->bus, scsi_command->device, scsi_command);
+	return scsi_driver->submit_scsi_command(scsi_command->devnode->parent, scsi_command->devnode, scsi_command);
 }
 
 static void scsi_free_command(ioreq_t *ioreq) {
@@ -26,13 +26,13 @@ static ioreq_ops_t scsi_command_ops = {
 	.cleanup = scsi_free_command,
 };
 
-scsi_command_t *scsi_create_command(scsi_device_t *device, void *data, size_t size) {
-	scsi_driver_t *scsi_driver = container_of(device->bus->driver, scsi_driver_t, driver);
+scsi_command_t *scsi_create_command(devnode_t *devnode, void *data, size_t size) {
+	scsi_driver_t *scsi_driver = container_of(devnode->parent->driver, scsi_driver_t, driver);
 	if (!scsi_driver->submit_scsi_command) return NULL;
 	scsi_command_t *command = zone_alloc(&scsi_commands_zone);
 	if (!command) return NULL;
 	memset(command, 0, sizeof(scsi_command_t));
-	command->device = device;
+	command->devnode = devnode;
 	command->ioreq.ops = &scsi_command_ops;
 	if (data) {
 		kassert(size <= sizeof(command->data));
@@ -42,7 +42,7 @@ scsi_command_t *scsi_create_command(scsi_device_t *device, void *data, size_t si
 	return command;
 }
 
-scsi_command_t *scsi_create_read_command(scsi_device_t *device, size_t lba, size_t transfer_length, uint8_t flags) {
+scsi_command_t *scsi_create_read_command(devnode_t *devnode, size_t lba, size_t transfer_length, uint8_t flags) {
 	scsi_command_t *command = NULL;
 	if (lba > 0xffffffff) {
 		// TODO : use READ(16)
@@ -55,7 +55,7 @@ scsi_command_t *scsi_create_read_command(scsi_device_t *device, size_t lba, size
 			.lba = scsi_uint32_to_data32(lba),
 			.transfer_length = scsi_uint32_to_data32(transfer_length),
 		};
-		command = scsi_create_command(device, &cmd, sizeof(cmd));
+		command = scsi_create_command(devnode, &cmd, sizeof(cmd));
 	} else {
 		// use READ(10)
 		scsi_read10_t cmd = {
@@ -64,20 +64,20 @@ scsi_command_t *scsi_create_read_command(scsi_device_t *device, size_t lba, size
 			.lba = scsi_uint32_to_data32(lba),
 			.transfer_length = scsi_uint16_to_data16(transfer_length),
 		};
-		command = scsi_create_command(device, &cmd, sizeof(cmd));
+		command = scsi_create_command(devnode, &cmd, sizeof(cmd));
 	}
 	if (!command) return NULL;
 	command->flags    = SCSI_CMD_READ_BUF;
 	return command;
 }
 
-int scsi_read_capacity(scsi_device_t *device, size_t *sector_size, size_t *sectors_count) {
+int scsi_read_capacity(devnode_t *devnode, size_t *sector_size, size_t *sectors_count) {
 	// first try READ CAPACITY(10)
 	scsi_read_capacity10_data_t read_capacity10_data = {0};
 	scsi_read_capacity10_t read_capacity10_cmd = {
 		.opcode = SCSI_READ_CAPACITY10_OPCODE,
 	};
-	scsi_command_t *command = scsi_create_command(device, &read_capacity10_cmd, sizeof(read_capacity10_cmd));
+	scsi_command_t *command = scsi_create_command(devnode, &read_capacity10_cmd, sizeof(read_capacity10_cmd));
 	if (!command) return -ENOMEM;
 	iobuf_init_continuous(&command->iobuf, &read_capacity10_data, sizeof(read_capacity10_data));
 
@@ -97,7 +97,7 @@ int scsi_read_capacity(scsi_device_t *device, size_t *sector_size, size_t *secto
 			.service_action    = SCSI_READ_CAPACITY16_SERVICE_ACTION,
 			.allocation_length = scsi_uint32_to_data32(sizeof(read_capacity16_data)),
 		};
-		command = scsi_create_command(device, &read_capacity16_cmd, sizeof(read_capacity16_cmd));
+		command = scsi_create_command(devnode, &read_capacity16_cmd, sizeof(read_capacity16_cmd));
 		if (!command) return -ENOMEM;
 		iobuf_init_continuous(&command->iobuf, &read_capacity16_data, sizeof(read_capacity16_data));
 
@@ -190,11 +190,17 @@ static void scsi_inquiry_str2str(char *dest, const char *src, size_t src_size) {
 	dest[src_size] = '\0';
 }
 
-scsi_device_t *scsi_create_device(devnode_t *bus) {
-	scsi_device_t *device = kmalloc(sizeof(scsi_device_t));
-	if (!device) return NULL;
-	memset(device, 0, sizeof(scsi_device_t));
-	device->bus = bus;
+scsi_properties_t *scsi_create_device(devnode_t *bus) {
+	scsi_properties_t *properties = kmalloc(sizeof(scsi_properties_t));
+	if (!properties) return NULL;
+	memset(properties, 0, sizeof(scsi_properties_t));
+	
+
+	devnode_t *child = bus_add_child(bus, &device->devnode, NULL, UNIT_NONE);
+	if (!child) {
+		kfree(properties);
+		return NULL;
+	}
 
 	scsi_inquiry_data_t ident;
 
@@ -203,10 +209,10 @@ scsi_device_t *scsi_create_device(devnode_t *bus) {
 		.allocation_length = scsi_uint16_to_data16(sizeof(ident)),
 	};
 
-	scsi_command_t *command = scsi_create_command(device, &inquiry, sizeof(inquiry));
+	scsi_command_t *command = scsi_create_command(child, &inquiry, sizeof(inquiry));
 	if (!command) {
 error:
-		kfree(device);
+		bus_delete_child(bus, child);
 		return NULL;
 	}
 	command->flags    = SCSI_CMD_READ_BUF;
@@ -221,16 +227,21 @@ error:
 		goto error;
 	}
 
-	scsi_inquiry_str2str(device->info.product,  ident.product, sizeof(ident.product));
-	scsi_inquiry_str2str(device->info.vendor,   ident.vendor, sizeof(ident.vendor));
-	scsi_inquiry_str2str(device->info.firmware, ident.product_revision, sizeof(ident.product_revision));
-	scsi_inquiry_str2str(device->info.serial,   ident.serial, sizeof(ident.serial));
+	scsi_inquiry_str2str(propeties->info.product,  ident.product, sizeof(ident.product));
+	scsi_inquiry_str2str(propeties->info.vendor,   ident.vendor, sizeof(ident.vendor));
+	scsi_inquiry_str2str(propeties->info.firmware, ident.product_revision, sizeof(ident.product_revision));
+	scsi_inquiry_str2str(propeties->info.serial,   ident.serial, sizeof(ident.serial));
 
-	kinfof("found SCSI device %hhx(%s), vendor %s product %s\n", ident.peripheral, scsi_peripheral2str(ident.peripheral), device->info.vendor, device->info.product);
+	kinfof("found SCSI device %hhx(%s), vendor %s product %s\n", ident.peripheral, scsi_peripheral2str(ident.peripheral), propeties->info.vendor, propeties->info.product);
 
-	device->type = ident.peripheral & SCSI_INQUIRY_PERIPHERAL_TYPE;
-	bus_add_child(bus, &device->devnode, NULL, UNIT_NONE);
-	return device;
+	propeties->type = ident.peripheral & SCSI_INQUIRY_PERIPHERAL_TYPE;
+	return child;
+}
+
+void scsi_destroy_device(devnode_t *devnode) {
+	scsi_properties_t *properties = devnode->properties;
+	kfree(properties);
+	devnode->properties = NULL;
 }
 
 int libscsi_init(int argc, char **argv) {
@@ -242,6 +253,7 @@ int libscsi_init(int argc, char **argv) {
 	EXPORT(scsi_read_capacity);
 	EXPORT(scsi_print_command);
 	EXPORT(scsi_create_device);
+	EXPORT(scsi_destroy_device);
 	return 0;
 }
 
@@ -252,6 +264,7 @@ int libscsi_fini(void) {
 	UNEXPORT(scsi_read_capacity);
 	UNEXPORT(scsi_print_command);
 	UNEXPORT(scsi_create_device);
+	UNEXPORT(scsi_destroy_device);
 	return 0;
 }
 

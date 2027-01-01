@@ -113,7 +113,7 @@ static void ps2_mouse_handler(registers_t *registers, void *data) {
 }
 
 static int ps2_mouse_probe(devnode_t *devnode) {
-	ps2_dev_t *ps2_dev = container_of(devnode, ps2_dev_t, devnode);
+	ps2_dev_t *ps2_dev = devnode->properties;
 	if (devnode->type != BUS_PS2) return 0;
 	if (ps2_dev->device_id[0]) return 0;
 	kdebugf("found ps2 mouse on port\n");
@@ -121,7 +121,7 @@ static int ps2_mouse_probe(devnode_t *devnode) {
 }
 
 static int ps2_mouse_attach(devnode_t *devnode) {
-	ps2_dev_t *ps2_dev = container_of(devnode, ps2_dev_t, devnode);
+	ps2_dev_t *ps2_dev = devnode->properties;
 	ps2_mouse_t *mouse = devnode->private;
 
 	// first do a reset
