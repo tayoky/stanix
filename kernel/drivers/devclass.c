@@ -8,9 +8,11 @@
 static rwsem_t devclasses_lock;
 static list_t devclasses ATTR_GUARDED_BY(&devclasses_lock);
 static zone_t devclasses_zone;
+static zone_t devclass_links_zone;
 
 void init_devclass(void) {
 	zone_init(&devclasses_zone, sizeof(devclass_t), "devclasses");
+	zone_init(&devclass_links_zone, sizeof(devclass_link_t), "devclass-links");
 }
 
 devclass_t *devclass_get(const char *name) {
@@ -128,47 +130,21 @@ void devclass_remove_device(devclass_t *devclass, devnode_t *devnode) {
 	mutex_release(&devclass->lock);
 }
 
-static int devclass_grow_drivers(devclass_t *devclass) {
-	mutex_assert_acquired(&devclass->lock);
+devclass_link_t devclass_add_driver(devclass_t *devclass, driver_t *driver) {
+	devclass_link_t *link = zone_alloc(&devclass_links_zone);
+	if (!link) return NULL;
+	link->driver   = driver;
+	link->devclass = devclass;
 
-	// double the size until it fit
-	size_t new_capacity = devclass->drivers_capacity == 0 ? 1 : 2 * devclass->drivers_capacity;
-	
-	driver_t **new_drivers = krealloc(devclass->drivers, new_capacity * sizeof(driver_t *));
-	if (!new_drivers) return -ENOMEM;
-	devclass->drivers          = new_drivers;
-	devclass->drivers_capacity = new_capacity;
+	mutex_acquire(&devclass->lock);
+	list_append(&devclass->drivers, &link->devclass_node);
+	mutex_release(&devclass->lock);
 	return 0;
 }
 
-int devclass_add_driver(devclass_t *devclass, driver_t *driver) {
-	int ret = 0;
+void devclass_remove_driver(devclass_t *devclass, devclass_link_t *link) {
 	mutex_acquire(&devclass->lock);
-	if (devclass->drivers_count >= devclass->drivers_capacity) {
-		ret = devclass_grow_drivers(devclass);
-		if (ret < 0) goto error;
-	}
-
-	devclass->drivers[devclass->drivers_count++] = driver;
-
-error:
-	mutex_release(&devclass->lock);
-	return ret;
-}
-
-void devclass_remove_driver(devclass_t *devclass, driver_t *driver) {
-	mutex_acquire(&devclass->lock);
-	bool found = false;
-	for (size_t i = 0; i < devclass->drivers_count; i++) {
-		if (devclass->drivers[i] == driver) {
-			if (i != devclass->drivers_count - 1) {
-				// swap with last
-				devclass->drivers[i] = devclass->drivers[devclass->drivers_count - 1];
-			}
-			devclass->drivers_count--;
-			break;
-		}
-	}
-	kassert(found);
+	list_remove(&devclass->drivers, &link->devclass_node);
+	zone_free(&devclass_links_zone, link);
 	mutex_release(&devclass->lock);
 }

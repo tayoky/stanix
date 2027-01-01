@@ -10,10 +10,11 @@
 #include <sys/types.h>
 #include <errno.h>
 
-struct driver;
 struct device;
+typedef struct driver driver_t;
+typedef struct devnode devnode_t;
 
-typedef struct devnode {
+struct devnode {
 	list_node_t node;
 	list_node_t list_node;
 	list_t resources;
@@ -22,7 +23,7 @@ typedef struct devnode {
 	mutex_t mutex;
 	struct devnode *parent;
 	struct device *device;
-	struct driver *driver;
+	driver_t *driver;
 	void *private;
 	devclass_t *devclass;
 	char *name; // address name
@@ -30,11 +31,11 @@ typedef struct devnode {
 	int unit;
 	int flags;
 	int type;
-} devnode_t;
+};
 
-#define DEVNODE_FIXEDNAME 0x01 // name gaved by bus
+#define DEVNODE_FIXEDNAME 0x01 // name given by bus
 
-typedef struct driver {
+struct driver {
 	list_node_t node;
 	list_node_t list_node;
 	size_t private_size;
@@ -43,14 +44,16 @@ typedef struct driver {
 	devclass_t *devclass;
 	int priority;
 	const char **buses; // suported buses
+	list_t bus_links;
 	int (*probe)(devnode_t *devnode);
+	int (*identify)(devnode_t *bus, driver_t *driver);
 	int (*attach)(devnode_t *devnode);
 	void (*detach)(devnode_t *devnode);
 	resource_t *(*allocate_resource)(devnode_t *bus, devnode_t *devnode, resource_request_t *request, int rid);
 	int (*release_resource)(devnode_t *bus, devnode_t *devnode, resource_t *resource);
 	int (*activate_resource)(devnode_t *bus, devnode_t *devnode, resource_t *resource);
 	int (*deactivate_resource)(devnode_t *bus, devnode_t *devnode, resource_t *resource);
-} driver_t;
+};
 
 #define BUSES(...) (const char *[]){__VA_ARGS__, NULL}
 
@@ -62,6 +65,8 @@ typedef struct driver {
 int driver_register(driver_t *driver);
 int driver_unregister(driver_t *driver);
 
+int bus_identify_driver(devnode_t *bus, driver_t *driver);
+int bus_identify_children(devnode_t *bus);
 devnode_t *bus_add_child(devnode_t *bus, devnode_t *child, const char *name, int unit);
 int bus_delete_child(devnode_t *bus, devnode_t *child);
 

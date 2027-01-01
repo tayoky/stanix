@@ -8,7 +8,7 @@
 static zone_t resources_zone;
 static zone_t devnodes_zone;
 static devnode_t *root_bus = NULL;
-static list_t drivers ATTR_GUARDED_BY(&devnldes_lock);
+static list_t drivers ATTR_GUARDED_BY(&devnodes_lock);
 rwsem_t devnodes_lock;
 list_t devnodes;
 
@@ -54,10 +54,26 @@ static void device_attempt_attach_with(devnode_t *device, driver_t *driver) {
 	mutex_release(&device->mutex);
 }
 
+static void driver_free_links(driver_t *driver) {
+	while (!list_is_empty(&driver->bus_links)) {
+		devclass_link_t *link = container_of(driver->bus_links.first, devclass_link_t, driver_node);
+		list_remove(&driver->bus_links, &link->driver_node);
+		devclass_remove_driver(link->devclass, link);
+	}
+}
+
 int driver_register(driver_t *driver) {
 	driver->devclass = devclass_get_or_create(driver->device_name);
 	if (!driver->devclass) return -ENOMEM;
 	rwsem_acquire_write(&devnodes_lock);
+	for (const char **bus_name = driver->buses; bus_name && *bus_name; bus_name++) {
+		devclass_t *devclass = devclass_get_or_create(*bus_name);
+		if (!devclass) {
+			driver_free_links(driver);
+			rwsem_release_write(&devnodes_lock);
+			return -ENOMEM;
+		}
+	}
 	list_append(&drivers, &driver->node);
 	// try this driver on already existing devnodes
 	device_attempt_attach_with(root_bus, driver); 
@@ -67,6 +83,7 @@ int driver_register(driver_t *driver) {
 
 int driver_unregister(driver_t *driver) {
 	rwsem_acquire_write(&devnodes_lock);
+	driver_free_links(driver);
 	list_remove(&drivers, &driver->node);
 	rwsem_release_write(&devnodes_lock);
 	return 0;
@@ -107,6 +124,26 @@ static int device_set_devclass(devnode_t *device, devclass_t *devclass, int unit
 	device->unit     = ret;
 	device_generate_cached_name(device);
 	return 0;
+}
+
+int bus_identify_driver(devnode_t *bus, driver_t *driver) {
+	if (!driver->identify) return 0;
+	return driver->identify(bus, driver);
+}
+
+int bus_identify_children(devnode_t *bus) {
+	rwsem_acquire_write(&devnodes_lock);
+	mutex_acquire(&bus->mutex);
+	int ret = 0;
+	// FIXME : race
+	list_foreach (node, &bus->devclass->drivers) {
+		devclass_link_t *link = container_of(node, devclass_link_t, devclass_node);
+		ret = bus_identify_driver(bus, link->driver);
+		if (ret < 0) break;
+	}
+	mutex_release(&bus->mutex);
+	rwsem_release_write(&devnodes_lock);
+	return ret;
 }
 
 devnode_t *bus_add_child(devnode_t *bus, devnode_t *child, const char *name, int unit) {
