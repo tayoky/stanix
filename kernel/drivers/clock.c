@@ -3,6 +3,7 @@
 #include <kernel/zone.h>
 #include <kernel/userspace.h>
 #include <kernel/atomic.h>
+#include <sys/clock.h>
 
 static zone_t clock_devices_zone;
 static spinlock_t clocks_lock;
@@ -19,7 +20,7 @@ static void clock_autoselect(void) ATTR_REQUIRE(&clocks_lock) {
 			best_clock = clock_device;
 		}
 	}
-	atomic_store(&main_clock, clock_device);
+	atomic_store(&main_clock, best_clock);
 }
 
 static ssize_t clock_read(vfs_fd_t *fd, void *buffer, off_t offset, size_t size) {
@@ -53,9 +54,9 @@ static int clock_ioctl(vfs_fd_t *fd, long request, void *arg) {
 			.offset    = clock_device->offset,
 		};
 		return safe_copy_auto_to(arg, &info);
-	case CLOCK_RECALLIBRATE:
+	case CLOCK_RECALIBRATE:
 		if (get_current_euid() != EUID_ROOT) return -EPERM;
-		return clock_device_callibrate(clock_device);
+		return clock_device_calibrate(clock_device);
 	case CLOCK_SELECT:
 		if (get_current_euid() != EUID_ROOT) return -EPERM;
 		spinlock_acquire(&clocks_lock);
@@ -74,12 +75,12 @@ static int clock_ioctl(vfs_fd_t *fd, long request, void *arg) {
 		return safe_copy_auto_to(arg, &tick);
 	case CLOCK_GET_TIME:;
 		struct timespec time;
-		int ret = clock_device_get_time(&time);
+		int ret = clock_device_get_timespec(clock_device, &time);
 		if (ret < 0) return ret;
 		return safe_copy_auto_to(arg, &time);
-	default;
+	default:
 		if (clock_device->ops && clock_device->ops->ioctl) {
-			return clock_device->ops->ioctl(clock_device, request, arg)
+			return clock_device->ops->ioctl(clock_device, request, arg);
 		} else {
 			return -ENOTTY;
 		}
@@ -98,7 +99,7 @@ static void clock_destroy(device_t *device) {
 	atomic_store(&clock_device->unplugged, 1);
 	list_remove(&clocks, &clock_device->node);
 	if (clock_get_main() == clock_device) {
-		clock_autoselect(&clocks);
+		clock_autoselect();
 	}
 	spinlock_release(&clocks_lock);
 }
@@ -121,14 +122,14 @@ int clock_device_register(clock_device_t *clock_device, const char *fmt, dev_t n
 	clock_device->device.destroy = clock_destroy;
 	clock_device->device.cleanup = clock_cleanup;
 
-	int ret = clock_device_callibrate(clock_device);
+	int ret = clock_device_calibrate(clock_device);
 	if (ret < 0) return ret;
 
 	ret = device_register(&clock_device->device, fmt, number);
 	if (ret < 0) return ret;
 	spinlock_acquire(&clocks_lock);
 	list_append(&clocks, &clock_device->node);
-	clock_autoselect(&clocks);
+	clock_autoselect();
 	spinlock_release(&clocks_lock);
 	return 0;
 }
@@ -138,15 +139,15 @@ int clock_device_calibrate(clock_device_t *clock_device) {
 	if (!clock_device->ops || !clock_device->ops->calibrate) {
 		return -ENOTSUP;
 	}
-	int ret = clock_device->ops->callibrate(clock_device);
+	int ret = clock_device->ops->calibrate(clock_device);
 	if (ret < 0) return ret;
 
 	// calculate offset with rtc
 	struct timespec real_time;
-	int ret = rtc_get_time(&real_time);
+	ret = rtc_get_time(&real_time);
 	if (ret < 0) return ret;
 	struct timespec clock_time;
-	ret = clock_device_get_time(clock_device, &clock_time);
+	ret = clock_device_get_timespec(clock_device, &clock_time);
 	if (ret < 0) return ret;
 
 	timespec_sub(&clock_device->offset, &real_time, &clock_time);

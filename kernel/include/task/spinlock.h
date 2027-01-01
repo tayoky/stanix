@@ -52,6 +52,8 @@ static inline int __spinlock_acquire_irq(spinlock_t *lock, const char *line) ATT
 static inline void spinlock_raw_release(spinlock_t *lock) ATTR_RELEASE(lock) {
 	atomic_store_explicit(&lock->lock, NULL, memory_order_release);
 }
+
+#define spinlock_assert_acquired(_lock) kassert(atomic_load(&(_lock)->lock) && "spinlock acquired")
 #else
 static inline void spinlock_raw_acquire(spinlock_t *lock) ATTR_ACQUIRE(lock) {
 	while (atomic_flag_test_and_set_explicit(&lock->lock, memory_order_acquire));
@@ -71,6 +73,8 @@ static inline int spinlock_acquire_irq(spinlock_t *lock) ATTR_ACQUIRE(lock) {
 static inline void spinlock_raw_release(spinlock_t *lock) ATTR_RELEASE(lock) {
 	atomic_flag_clear_explicit(&lock->lock, memory_order_release);
 }
+
+#define spinlock_assert_acquired(_lock) kassert(atomic_flag_test_and_set(&(_lock)->lock) && "spinlock acquired")
 #endif
 
 static inline void spinlock_release(spinlock_t *lock) ATTR_RELEASE(lock) {
@@ -82,7 +86,5 @@ static inline void spinlock_release_irq(spinlock_t *lock, int irq_save) ATTR_REL
 	spinlock_raw_release(lock);
 	arch_restore_interrupt(irq_save);
 }
-
-#define spinlock_assert_acquired(_lock) kassert(atomic_flag_test_and_set(&(_lock)->lock) && "spinlock acquired")
 
 #endif

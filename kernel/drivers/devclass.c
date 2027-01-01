@@ -102,12 +102,14 @@ int devclass_add_device(devclass_t *devclass, devnode_t *devnode, int unit) {
 			// the whole array is occupied
 			unit = devclass->max_unit;
 		}
+	} else {
+		kassert(unit >= 0);
 	}
 	if (unit >= devclass->max_unit) {
 		ret = devclass_grow_devices(devclass, unit);
 		if (ret < 0) goto error;
 	}
-	if (devclass->devices) {
+	if (devclass->devices[unit]) {
 		// unit number busy
 		ret = -EBUSY;
 		goto error;
@@ -130,7 +132,7 @@ void devclass_remove_device(devclass_t *devclass, devnode_t *devnode) {
 	mutex_release(&devclass->lock);
 }
 
-devclass_link_t devclass_add_driver(devclass_t *devclass, driver_t *driver) {
+devclass_link_t *devclass_add_driver(devclass_t *devclass, driver_t *driver) {
 	devclass_link_t *link = zone_alloc(&devclass_links_zone);
 	if (!link) return NULL;
 	link->driver   = driver;
@@ -139,7 +141,7 @@ devclass_link_t devclass_add_driver(devclass_t *devclass, driver_t *driver) {
 	mutex_acquire(&devclass->lock);
 	list_append(&devclass->drivers, &link->devclass_node);
 	mutex_release(&devclass->lock);
-	return 0;
+	return link;
 }
 
 void devclass_remove_driver(devclass_t *devclass, devclass_link_t *link) {

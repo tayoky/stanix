@@ -178,7 +178,7 @@ int rman_add_region(rman_t *rman, size_t start, size_t size) {
 	return ret;
 }
 
-static resource_t *rman_raw_allocate(rman_t *rman, devnode_t *devnode, resource_request_t *request) {
+static resource_t *rman_raw_allocate(rman_t *rman, devnode_t *devnode, resource_request_t *request, int rid) {
 	// TODO : implement RESOURCE_SHARED
 	// TODO : guarantee bound
 	size_t start = request->start;
@@ -265,7 +265,7 @@ static resource_t *rman_raw_allocate(rman_t *rman, devnode_t *devnode, resource_
 		list_add_after(&rman->segs, &seg->node, &new_seg->node);
 	}
 
-	resource_t *resource = resource_allocate(devnode, seg->start, seg->size, request->flags | rman->type, RID_NONE);
+	resource_t *resource = resource_allocate(devnode, seg->start, seg->size, request->flags | rman->type, rid);
 	if (!resource) return ERR2PTR(-ENOMEM);
 	resource->private = seg;
 
@@ -273,9 +273,9 @@ static resource_t *rman_raw_allocate(rman_t *rman, devnode_t *devnode, resource_
 	return resource;
 }
 
-resource_t *rman_allocate(rman_t *rman, devnode_t *devnode, resource_request_t *request) {
+resource_t *rman_allocate(rman_t *rman, devnode_t *devnode, resource_request_t *request, int rid) {
 	mutex_acquire(&rman->mutex);
-	resource_t *ret = rman_raw_allocate(rman, devnode, request);
+	resource_t *ret = rman_raw_allocate(rman, devnode, request, rid);
 	mutex_release(&rman->mutex);
 	return ret;
 }

@@ -23,20 +23,19 @@ static int root_attach(devnode_t *devnode) {
 
 static resource_t *root_allocate_resource(devnode_t *bus, devnode_t *devnode, resource_request_t *request, int rid) {
 	(void)bus;
-	(void)rid;
 	switch (request->flags & RESOURCE_TYPE) {
 	case RESOURCE_IRQ:
 		// by default, avoid allocating msi
 		if (request->end == RESOURCE_ANY_END) {
 			request->end = IRQ_MSI_START;
 		}
-		return rman_allocate(&main_irq_chip->rman, devnode, request);
+		return rman_allocate(&main_irq_chip->rman, devnode, request, rid);
 	case RESOURCE_IOPORT:
 		// by default start to dynamicly allocate from 0x1000
 		if (request->start == RESOURCE_ANY_START) {
 			request->start = 0x1000;
 		}
-		return rman_allocate(&io_rman, devnode, request);
+		return rman_allocate(&io_rman, devnode, request, rid);
 	case RESOURCE_MEMORY:
 		return resource_allocate_request(devnode, request, rid);
 	default:

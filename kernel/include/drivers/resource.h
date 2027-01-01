@@ -76,7 +76,7 @@ void init_resource(void);
 void rman_init(rman_t *rman, int type, const char *name);
 void rman_destroy(rman_t *rman);
 int rman_add_region(rman_t *rman, size_t start, size_t size);
-resource_t *rman_allocate(rman_t *rman, struct devnode *devnode, resource_request_t *request);
+resource_t *rman_allocate(rman_t *rman, struct devnode *devnode, resource_request_t *request, int rid);
 void rman_free(rman_t *rman, struct devnode *devnode, resource_t *resource);
 
 resource_t *resource_allocate(struct devnode *devnode, size_t start, size_t size, int flags, int rid);

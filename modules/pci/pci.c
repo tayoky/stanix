@@ -391,7 +391,7 @@ int init_pci(int argc, char **argv) {
 	driver_register(&pci_driver);
 
 	// hardly add pci as child to root
-	bus_add_child(bus_get_root(), NULL, "pci", UNIT_NONE);
+	bus_add_child(bus_get_root(), NULL, "pci", UNIT_ALLOCATE);
 
 	EXPORT(pci_addr_config_read32)
 	EXPORT(pci_addr_config_read16)

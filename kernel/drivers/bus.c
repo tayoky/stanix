@@ -28,7 +28,7 @@ void init_bus(void) {
 
 	// create root dev
 	root_bus = device_allocate();
-	device_set_name(root_bus, "root", UNIT_NONE);
+	device_set_name(root_bus, "root", UNIT_ALLOCATE);
 	list_append(&devnodes, &root_bus->list_node);
 }
 
@@ -40,18 +40,23 @@ devnode_t *device_allocate(void) {
 }
 
 static void device_attempt_attach_with(devnode_t *device, driver_t *driver) {
-	// recurse
-	foreach (node, &device->children) {
-		devnode_t *child = container_of(node, devnode_t, node);
-		device_attempt_attach_with(child, driver);
+	if (device_has_attached_driver(device)) {
+		
+		// recurse
+		
+		foreach (node, &device->children) {
+			devnode_t *child = container_of(node, devnode_t, node);
+			device_attempt_attach_with(child, driver);
+		}
+	} else {
+		// only try to attach if unattched if unattached
+		mutex_acquire(&device->mutex);
+		// recheck to avoid races
+		if (!device_has_attached_driver(device)) {
+			device_attach_driver(device, driver);
+		}
+		mutex_release(&device->mutex);
 	}
-
-	// only try if unattached
-	mutex_acquire(&device->mutex);
-	if (!device_has_attached_driver(device)) {
-		device_attach_driver(device, driver);
-	}
-	mutex_release(&device->mutex);
 }
 
 static void driver_free_links(driver_t *driver) {
@@ -78,6 +83,7 @@ int driver_register(driver_t *driver) {
 	// try this driver on already existing devnodes
 	device_attempt_attach_with(root_bus, driver); 
 	rwsem_release_write(&devnodes_lock);
+	kinfof("registered driver %s\n", driver->name);
 	return 0;
 }
 

@@ -235,7 +235,7 @@ static int init_i8042(int argc, char **argv) {
 	driver_register(&i8042_driver.driver);
 
 	// hardly attach a i8042 bus to root
-	bus_add_child(bus_get_root(), NULL, "ps2", UNIT_NONE);
+	bus_add_child(bus_get_root(), NULL, "ps2", UNIT_ALLOCATE);
 
 	return 0;
 }
@@ -249,6 +249,7 @@ kmodule_t module_meta = {
 	.magic = MODULE_MAGIC,
 	.init = init_i8042,
 	.fini = fini_i8042,
-	.name = "i8042 controller driver",
+	.name = "i8042",
+	.description ="i8042 controller driver",
 	.author = "tayoky"
 };

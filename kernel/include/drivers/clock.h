@@ -13,7 +13,7 @@ typedef uint64_t clock_tick_t;
 #define CLOCK_NO_TICK ((clock_tick_t)-1)
 
 struct clock_ops {
-	int (*callibrate)(clock_device_t *clock_device);
+	int (*calibrate)(clock_device_t *clock_device);
 	clock_tick_t (*get_tick)(clock_device_t *clock_device);
 	int (*ioctl)(clock_device_t *clock_device, long req, void *arg);
 	void (*cleanup)(clock_device_t *clock_device);
@@ -43,16 +43,16 @@ clock_tick_t clock_device_get_tick(clock_device_t *clock_device) {
 int clock_device_get_timespec(clock_device_t *clock_device, struct timespec *time) {
 	clock_tick_t tick = clock_device_get_tick(clock_device);
 	if (tick == CLOCK_NO_TICK) return -EIO;
-	time->tv_sec = tick / clock->frequency;
-	tick %= clock->frequency;
-	time->tv_nsec = tick * NSEC_PER_SEC / clock->frequency;
+	time->tv_sec = tick / clock_device->frequency;
+	tick %= clock_device->frequency;
+	time->tv_nsec = tick * NSEC_PER_SEC / clock_device->frequency;
 	return 0;
 }
 
 int clock_device_get_realtime(clock_device_t *clock_device, struct timespec *time) {
 	struct timespec monotonic;
 	int ret = clock_device_get_timespec(clock_device, &monotonic);
-	timepsec_add(time, monotonic, &clock_device->offset);
+	timespec_add(time, &monotonic, &clock_device->offset);
 	return 0;
 }
 
