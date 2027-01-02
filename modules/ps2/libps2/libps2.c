@@ -42,11 +42,11 @@ unknown:
 }
 
 int ps2_identify_device(devnode_t *devnode, ps2_properties_t *properties) {
+	memset(properties, 0, sizeof(ps2_properties_t));
 	if (ps2_send_command(devnode, PS2_DISABLE_SCANNING) != PS2_ACK) {
 		// no or broken device
 		return -ENODEV;
 	}
-
 
 	if (ps2_send_command(devnode, PS2_IDENTIFY) != PS2_ACK) {
 		kwarningf("identify failed\n");

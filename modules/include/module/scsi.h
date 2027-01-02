@@ -267,8 +267,6 @@ scsi_command_t *scsi_create_command(devnode_t *devnode, void *data, size_t size)
 scsi_command_t *scsi_create_read_command(devnode_t *devnode, size_t lba, size_t transfer_length, uint8_t flags);
 int scsi_read_capacity(devnode_t *devnode, size_t *sector_size, size_t *sectors_count);
 void scsi_print_command(scsi_command_t *command);
-
-devnode_t *scsi_create_device(devnode_t *bus);
-void scsi_destroy_device(devnode_t *devnode);
+int scsi_identify_device(devnode_t *devnode, scsi_properties_t *properties);
 
 #endif

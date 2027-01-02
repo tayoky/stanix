@@ -190,18 +190,8 @@ static void scsi_inquiry_str2str(char *dest, const char *src, size_t src_size) {
 	dest[src_size] = '\0';
 }
 
-devnode_t *scsi_create_device(devnode_t *bus) {
-	scsi_properties_t *properties = kmalloc(sizeof(scsi_properties_t));
-	if (!properties) return NULL;
+int scsi_identify_device(devnode_t *devnode, scsi_properties_t *properties) {
 	memset(properties, 0, sizeof(scsi_properties_t));
-	
-
-	devnode_t *child = bus_add_child(bus, properties, NULL, UNIT_NONE);
-	if (!child) {
-		kfree(properties);
-		return NULL;
-	}
-
 	scsi_inquiry_data_t ident;
 
 	scsi_inquiry_t inquiry = {
@@ -209,22 +199,18 @@ devnode_t *scsi_create_device(devnode_t *bus) {
 		.allocation_length = scsi_uint16_to_data16(sizeof(ident)),
 	};
 
-	scsi_command_t *command = scsi_create_command(child, &inquiry, sizeof(inquiry));
-	if (!command) {
-error:
-		bus_delete_child(bus, child);
-		return NULL;
-	}
+	scsi_command_t *command = scsi_create_command(devnode, &inquiry, sizeof(inquiry));
+	if (!command) return -ENOMEM;
 	command->flags    = SCSI_CMD_READ_BUF;
 	iobuf_init_continuous(&command->iobuf, &ident, sizeof(ident));
 
 	int ret = ioreq_submit_sync(&command->ioreq);
-	if (ret < 0) goto error;
+	if (ret < 0) return ret;
 
 
 	if ((ident.peripheral & SCSI_INQUIRY_PERIPHERAL_QUALIFIER) != SCSI_INQUIRY_PERIPHERAL_QUALIFIER_SUPPORTED) {
 		// not connected
-		goto error;
+		return -ENODEV;
 	}
 
 	scsi_inquiry_str2str(properties->info.product,  ident.product, sizeof(ident.product));
@@ -235,13 +221,7 @@ error:
 	kinfof("found SCSI device %hhx(%s), vendor %s product %s\n", ident.peripheral, scsi_peripheral2str(ident.peripheral), properties->info.vendor, properties->info.product);
 
 	properties->type = ident.peripheral & SCSI_INQUIRY_PERIPHERAL_TYPE;
-	return child;
-}
-
-void scsi_destroy_device(devnode_t *devnode) {
-	scsi_properties_t *properties = devnode->properties;
-	kfree(properties);
-	devnode->properties = NULL;
+	return 0;
 }
 
 int libscsi_init(int argc, char **argv) {
@@ -252,8 +232,7 @@ int libscsi_init(int argc, char **argv) {
 	EXPORT(scsi_create_read_command);
 	EXPORT(scsi_read_capacity);
 	EXPORT(scsi_print_command);
-	EXPORT(scsi_create_device);
-	EXPORT(scsi_destroy_device);
+	EXPORT(scsi_identify_device);
 	return 0;
 }
 
@@ -263,8 +242,7 @@ int libscsi_fini(void) {
 	UNEXPORT(scsi_create_read_command);
 	UNEXPORT(scsi_read_capacity);
 	UNEXPORT(scsi_print_command);
-	UNEXPORT(scsi_create_device);
-	UNEXPORT(scsi_destroy_device);
+	UNEXPORT(scsi_identify_device);
 	return 0;
 }
 

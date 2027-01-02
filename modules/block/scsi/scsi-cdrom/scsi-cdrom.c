@@ -113,6 +113,7 @@ static int cdrom_probe(devnode_t *devnode) {
 
 static int cdrom_attach(devnode_t *devnode) {
 	cdrom_disk_t *disk = devnode->private;
+	disk->devnode = devnode;
 
 	// send READ TOC and see size of the cdrom
 	// TODO : support multi sessions disks

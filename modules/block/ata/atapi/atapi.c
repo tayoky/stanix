@@ -11,6 +11,7 @@
 typedef struct atapi_disk {
 	ata_common_ident_t common_ident;
 	size_t packet_length;
+	scsi_properties_t properties;
 	devnode_t *child;
 } atapi_disk_t;
 
@@ -48,9 +49,13 @@ static int atapi_attach(devnode_t *devnode) {
 	}
 
 	// spawn SCSI
-	// TODO : scsi_destroy_device on bus_child_deleted
-	disk->child = scsi_create_device(devnode);
+	disk->child = bus_add_child(devnode, &disk->properties, NULL, UNIT_NONE);
 	if (!disk->child) return -ENOMEM;
+	ret = scsi_identify_device(disk->child, &disk->properties);
+	if (ret < 0) {
+		bus_delete_child(devnode, disk->child);
+		return ret;
+	}
 	bus_publish_child(devnode, disk->child);
 	return 0;
 }
