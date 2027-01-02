@@ -162,7 +162,7 @@ static int bga_attach(devnode_t *devnode) {
 		gpu->card.vram_size = 8 * 1024 * 1024;
 	}
 
-	gpu->vram_mmio = resource_get_vaddr(bga->vram_res);
+	gpu->vram_mmio = resource_get_start(bga->vram_res);
 	gpu->ops = &bga_ops;
 	gpu->device.devnode = devnode;
 

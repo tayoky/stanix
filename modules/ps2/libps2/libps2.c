@@ -41,35 +41,31 @@ unknown:
 	}
 }
 
-devnode_t *ps2_add_device(devnode_t *controller, ps2_properties_t *properties) {
-	devnode_t *child = bus_add_child(controller, properties, NULL, UNIT_NONE);
-	if (!child) return ERR2PTR(-ENOMEM);
-	if (ps2_send_command(child, PS2_DISABLE_SCANNING) != PS2_ACK) {
+int ps2_identify_device(devnode_t *devnode, ps2_properties_t *properties) {
+	if (ps2_send_command(devnode, PS2_DISABLE_SCANNING) != PS2_ACK) {
 		// no or broken device
-		bus_delete_child(controller, child);
-		return ERR2PTR(-ENODEV);
+		return -ENODEV;
 	}
 
 
-	if (ps2_send_command(child, PS2_IDENTIFY) != PS2_ACK) {
+	if (ps2_send_command(devnode, PS2_IDENTIFY) != PS2_ACK) {
 		kwarningf("identify failed\n");
-		bus_delete_child(controller, child);
-		return ERR2PTR(-EIO);
+		return -EIO;
 	}
 
-	int c0 = ps2_read(child);
+	int c0 = ps2_read(devnode);
 	int c1 = -1;
 	if (c0 == 0xAB || c0 == 0xAC) {
-		c1 = ps2_read(child);
+		c1 = ps2_read(devnode);
 	}
 
 	properties->device_id[0] = c0;
 	properties->device_id[1] = c1;
 
 	char buf[256];
-	kinfof("found device : %s\n", ps2_device_id_to_string(&properties->device_id, buf, sizeof(buf)));
+	kinfof("found ps2 device : %s\n", ps2_device_id_to_string(&properties->device_id, buf, sizeof(buf)));
 
-	return child;
+	return 0;
 }
 
 int ps2_reset(devnode_t *devnode) {
@@ -92,13 +88,13 @@ int ps2_reset(devnode_t *devnode) {
 int libps2_init(int argc, char **argv) {
 	(void)argc;
 	(void)argv;
-	EXPORT(ps2_add_device);
+	EXPORT(ps2_identify_device);
 	EXPORT(ps2_reset);
 	return 0;
 }
 
 int libps2_fini(void) {
-	UNEXPORT(ps2_add_device);
+	UNEXPORT(ps2_identify_device);
 	UNEXPORT(ps2_reset);
 	return 0;
 }

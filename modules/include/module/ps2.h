@@ -55,7 +55,7 @@ static inline int ps2_send_command(devnode_t *devnode, uint8_t data) {
 	return ps2_read(devnode);
 }
 
-devnode_t *ps2_add_device(devnode_t *controller, ps2_properties_t *properties);
+int ps2_identify_device(devnode_t *devnode, ps2_properties_t *properties);
 int ps2_reset(devnode_t *devnode);
 
 #endif

@@ -37,6 +37,7 @@ void init_bus(void) {
 	root_bus = zone_alloc(&devnodes_zone);
 	device_set_name(root_bus, "root", UNIT_ALLOCATE);
 	list_append(&devnodes, &root_bus->list_node);
+	bus_publish_child(NULL, root_bus);
 }
 
 static void device_attempt_attach_with(devnode_t *device, driver_t *driver) {

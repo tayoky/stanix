@@ -105,33 +105,45 @@ void i8042_flush(void) {
 
 // i8042 devices I/O
 
-static int i8042_device_send(devnode_t *controller, devnode_t *child, uint8_t data) {
-	i8042_t *i8042 = controller->private;
-	if (child == &i8042->childs[1]) {
+static int i8042_device_send(devnode_t *devnode, devnode_t *child, uint8_t data) {
+	i8042_t *i8042 = devnode->private;
+	if (child == i8042->childs[1]) {
 		int ret = i8042_send_command(I8042_SEND_PORT2);
 		if (ret < 0) return ret;
 	}
 	return i8042_write(data);
 }
 
-static int i8042_device_read(devnode_t *controller, devnode_t *child) {
-	(void)controller;
+static int i8042_device_read(devnode_t *devnode, devnode_t *child) {
+	(void)devnode;
 	(void)child;
 	// TODO : do some checking ??
 	return i8042_read();
 }
 
-static void setup_ps2_device(devnode_t *devnode, int port) {
+static int i8042_create_ps2_device(devnode_t *devnode, int port) {
 	i8042_t *i8042 = devnode->private;
-	devnode_t *child = ps2_add_device(devnode, &i8042->ports[port]);
+	ps2_properties_t *properties = &i8042->ports[port];
+	devnode_t *child = bus_add_child(devnode, properties, NULL, UNIT_NONE);
+	if (!child) return -ENOMEM;
 	i8042->childs[port] = child;
 
-	// allocate irqs
+	int ret = ps2_identify_device(child, properties);
+	if (ret < 0) {
+error:
+		bus_delete_child(devnode, child);
+		return ret;
+	}
+
+	// allocate irq
 	hwirq_t hwirq = port == 0 ? 1 : 12;
 	irq_t *irq = irq_get_from_hwirq(main_irq_chip, hwirq);
 	kassert(irq);
-	device_add_fixed_resource_desc(child, irq->hwirq, 1, RESOURCE_IRQ, PS2_RID_IRQ);
+	ret = bus_add_fixed_resource_desc(child, irq->hwirq, 1, RESOURCE_IRQ, PS2_RID_IRQ);
+	if (ret < 0) goto error;
+
 	bus_publish_child(devnode, child);
+	return 0;
 }
 
 static int i8042_attach(devnode_t *devnode) {
@@ -209,7 +221,7 @@ static int i8042_attach(devnode_t *devnode) {
 	// now scan the device on each port
 	for (int i = 0; i < 2; i++) {
 		if (!i8042->have_ports[i]) continue;
-		setup_ps2_device(devnode, i);
+		i8042_create_ps2_device(devnode, i);
 	}
 
 	// we now want to enable translation
