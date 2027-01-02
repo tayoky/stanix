@@ -260,7 +260,7 @@ typedef struct scsi_command {
 
 typedef struct scsi_driver {
 	driver_t driver;
-	int (*submit_scsi_command)(devnode_t *channel, scsi_properties_t *device, scsi_command_t *command);
+	int (*submit_scsi_command)(devnode_t *channel, devnode_t *devnode, scsi_command_t *command);
 } scsi_driver_t;
 
 scsi_command_t *scsi_create_command(devnode_t *devnode, void *data, size_t size);

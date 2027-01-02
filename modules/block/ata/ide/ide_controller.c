@@ -14,7 +14,6 @@ int disable_irq = 0;
 
 static int ide_controller_pci_probe(devnode_t *devnode) {
 	pci_properties_t *properties = devnode->properties;
-	if (devnode->type != BUS_PCI) return 0;
 	if ((properties->class == 1) && ((properties->subclass == 5) || (properties->subclass == 1))) {
 		kdebugf("found IDE controller on %d:%d:%d\n", properties->addr.bus, properties->addr.device, properties->addr.function);
 		return 1;
@@ -100,13 +99,10 @@ static int ide_controller_pnp_attach(devnode_t *devnode) {
 }
 
 static int ide_controller_probe(devnode_t *devnode) {
-	switch (devnode->type) {
-	case BUS_PCI:
+	if (pci_is_pci_device(devnode)) {
 		return ide_controller_pci_probe(devnode);
-	case BUS_ISA:
+	} else {
 		return ide_controller_pnp_probe(devnode);
-	default:
-		return 0;
 	}
 }
 
@@ -130,21 +126,16 @@ static void ide_controller_create_child(devnode_t *devnode, ide_controller_t *co
 			bus_add_fixed_resource_desc(channel, irq->start, irq->size, RESOURCE_IRQ, IDE_RID_IRQ);
 		}
 	}
+	bus_publish_child(devnode, channel);
 }
 
 static int ide_controller_attach(devnode_t *devnode) {
 	ide_controller_t *controller = devnode->private;
 	int ret;
-	switch (devnode->type) {
-	case BUS_PCI:
+	if (pci_is_pci_device(devnode)) {
 		ret = ide_controller_pci_attach(devnode);
-		break;
-	case BUS_ISA:
+	} else {
 		ret = ide_controller_pnp_attach(devnode);
-		break;
-	default:
-		ret = -ENOTSUP;
-		break;
 	}
 	if (ret < 0) return ret;
 

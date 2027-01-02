@@ -72,7 +72,7 @@ static tty_ops_t serial_ops = {
 };
 
 static int serial_probe(devnode_t *devnode) {
-	if (devnode->type == BUS_PCI) {
+	if (pci_is_pci_device(devnode)) {
 		pci_properties_t *pci_properties = devnode->properties;
 		if (pci_properties->class != 0x7 || pci_properties->subclass != 0x00 || 
 				(pci_properties->prog_if != 0x2 && pci_properties->prog_if != 0x1)) {

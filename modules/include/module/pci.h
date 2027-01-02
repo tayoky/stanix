@@ -128,4 +128,6 @@ void pci_addr_config_write32(pci_addr_t *addr, uint8_t offset, uint32_t data);
 void pci_addr_config_write16(pci_addr_t *addr, uint8_t offset, uint16_t data);
 void pci_addr_config_write8(pci_addr_t *addr, uint8_t offset, uint8_t data);
 
+bool pci_is_pci_device(devnode_t *devnode);
+
 #endif

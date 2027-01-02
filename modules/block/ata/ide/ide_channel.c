@@ -262,7 +262,7 @@ static int ide_channel_reset(ide_channel_t *channel) {
 	return ide_channel_poll(channel, ATA_SR_BSY, 0);
 }
 
-static ata_properties_t *ide_channel_create_child(ide_channel_t *channel, devnode_t *bus, uint8_t drive) {
+static devnode_t *ide_channel_create_child(ide_channel_t *channel, devnode_t *bus, uint8_t drive) {
 	// select the drive
 	uint8_t drv_select = ATA_DRV_SELECT_LEGACY | drive;
 	ide_channel_write(channel, IDE_REG_DRV_SELECT, drv_select);
@@ -291,11 +291,15 @@ static ata_properties_t *ide_channel_create_child(ide_channel_t *channel, devnod
 
 	// TODO : free it in ide_channel_child_deleted when we get it
 	ata_properties_t *properties = kmalloc(sizeof(ata_properties_t));
-	if (!device) return NULL;
-	properties->signature = properties;
+	if (!properties) return NULL;
+	properties->signature = signature;
 
 	devnode_t *child = bus_add_child(bus, properties, NULL, UNIT_NONE);
-	if (!child) kfree(properties);
+	if (!child) {
+		kfree(properties);
+		return NULL;
+	}
+	bus_publish_child(bus, child);
 	return child;
 }
 

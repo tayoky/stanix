@@ -1,7 +1,7 @@
 #include <kernel/module.h>
 #include <module/ps2.h>
 
-static const char *ps2_device_type_to_string(ps2_device_id_t *device_id, char *buf, size_t buf_size) {
+static const char *ps2_device_id_to_string(ps2_device_id_t *device_id, char *buf, size_t buf_size) {
 	switch (*device_id[0]) {
 	case -1: // -1 mean no byte
 		return "Ancient AT keyboard";
@@ -41,49 +41,50 @@ unknown:
 	}
 }
 
-int ps2_add_device(devnode_t *controller, ps2_dev_t *device) {
-	device->controller = controller;
-	if (ps2_send_command(device, PS2_DISABLE_SCANNING) != PS2_ACK) {
+devnode_t *ps2_add_device(devnode_t *controller, ps2_properties_t *properties) {
+	devnode_t *child = bus_add_child(controller, properties, NULL, UNIT_NONE);
+	if (!child) return ERR2PTR(-ENOMEM);
+	if (ps2_send_command(child, PS2_DISABLE_SCANNING) != PS2_ACK) {
 		// no or broken device
-		return -ENODEV;
+		bus_delete_child(controller, child);
+		return ERR2PTR(-ENODEV);
 	}
 
 
-	if (ps2_send_command(device, PS2_IDENTIFY) != PS2_ACK) {
+	if (ps2_send_command(child, PS2_IDENTIFY) != PS2_ACK) {
 		kwarningf("identify failed\n");
-		return 0;
+		bus_delete_child(controller, child);
+		return ERR2PTR(-EIO);
 	}
 
-	int c0 = ps2_read(device);
+	int c0 = ps2_read(child);
 	int c1 = -1;
 	if (c0 == 0xAB || c0 == 0xAC) {
-		c1 = ps2_read(device);
+		c1 = ps2_read(child);
 	}
 
-	device->device_id[0] = c0;
-	device->device_id[1] = c1;
+	properties->device_id[0] = c0;
+	properties->device_id[1] = c1;
 
 	char buf[256];
-	kinfof("found device : %s\n", ps2_device_type_to_string(&device->device_id, buf, sizeof(buf)));
+	kinfof("found device : %s\n", ps2_device_id_to_string(&properties->device_id, buf, sizeof(buf)));
 
-
-	bus_add_child(controller, &device->devnode, NULL, UNIT_NONE);
-	return 0;
+	return child;
 }
 
-int ps2_reset(ps2_dev_t *device) {
-	int ret = ps2_send_command(device, PS2_RESET);
+int ps2_reset(devnode_t *devnode) {
+	int ret = ps2_send_command(devnode, PS2_RESET);
 	if (ret < 0)  return ret;
 	if (ret != PS2_ACK) return -EIO;
 
-	ret = ps2_read(device);
+	ret = ps2_read(devnode);
 	if (ret < 0) return ret;
 	if (ret != PS2_SELF_TEST_PASSED) return -EIO;
 
 	// discard the id
-	int c0 = ps2_read(device);
+	int c0 = ps2_read(devnode);
 	if (c0 == 0xAB || c0 == 0xAC) {
-		ps2_read(device);
+		ps2_read(devnode);
 	}
 	return 0;
 }

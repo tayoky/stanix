@@ -58,13 +58,10 @@ typedef struct nvme_submission_entry {
 	uint32_t data[6];
 } __attribute__((packed)) nvme_submission_entry_t;
 
-typedef struct nvme_device {
-	devnode_t devnode;
-	list_t queues;
+typedef struct nvme_properties {
 	nvme_version_t version;
 	nvme_cap_t capabilities;
-	devnode_t *controller;
-} nvme_device_t;
+} nvme_properties_t;
 
 #define NVME_QUEUE_ADMIN 0
 
@@ -75,7 +72,7 @@ typedef struct nvme_command {
 	nvme_submission_entry_t submission;
 	uint32_t completion_data;
 	uint16_t completion_status;
-	nvme_device_t *device;
+	devnode_t *devnode;
 	int flags;
 } nvme_command_t;
 
@@ -85,14 +82,14 @@ typedef struct nvme_command {
 
 typedef struct nvme_driver {
 	driver_t driver;
-	int (*submit_nvme_command)(devnode_t *controller, nvme_device_t *device, nvme_command_t *command);
+	int (*submit_nvme_command)(devnode_t *controller, devnode_t *devnode, nvme_command_t *command);
 } nvme_driver_t;
 
-typedef struct nvme_device_driver {
+typedef struct nvme_properties_driver {
 	driver_t driver;
-} nvme_device_driver_t;
+} nvme_properties_driver_t;
 
-nvme_device_t *nvme_create_device(devnode_t *controller, nvme_version_t *version, nvme_cap_t *capabilities);
-void nvme_device_destroy(nvme_device_t *device);
+devnode_t *nvme_create_device(devnode_t *controller, nvme_version_t *version, nvme_cap_t *capabilities);
+void nvme_destroy_device(devnode_t *devnode);
 
 #endif

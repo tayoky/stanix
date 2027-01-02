@@ -104,11 +104,10 @@ static int ata_probe(devnode_t *devnode) {
 }
 
 static int ata_attach(devnode_t *devnode) {
-	ata_properties_t *properties = devnode->properties;
-	ata_disk_t *disk             = devnode->private;
+	ata_disk_t *disk = devnode->private;
 
 	ata_ident_t ident;
-	ata_command_t *identify = ata_create_command(properties);
+	ata_command_t *identify = ata_create_command(devnode);
 	if (!identify) return -ENOMEM;
 	identify->regs.command = ATA_CMD_IDENTIFY;
 	identify->flags = ATA_CMD_READ_BUF;

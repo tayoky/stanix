@@ -7,10 +7,8 @@
 #include <sys/block.h>
 #include <sys/cdrom.h>
 
-#define ATA_SIG 0x00000101
-#define ATA_COMMAND_SETS_LBA48 (1U << 26)
-
 typedef struct cdrom_disk {
+	devnode_t *devnode;
 	block_device_t *block_device;
 	cdrom_toc_header_t toc;
 	size_t tracks_count;
@@ -44,8 +42,8 @@ static void cdrom_finish_callback(ioreq_t *ioreq, void *data) {
 }
 
 static int cdrom_submit(block_device_t *block_device, block_request_t *request) {
-	scsi_properties_t *device = container_of(block_device->device.devnode, scsi_properties_t, devnode);
-	cdrom_disk_t *disk      = block_device->private;
+	cdrom_disk_t *disk = block_device->private;
+	devnode_t *devnode = disk->devnode;
 
 	// cannot write to a cdrom
 	if (request->type != BLOCK_REQUEST_READ) return -EOPNOTSUPP;
@@ -63,7 +61,7 @@ static int cdrom_submit(block_device_t *block_device, block_request_t *request) 
 		return -EINVAL;
 	}
 
-	scsi_command_t *command = scsi_create_read_command(device, request->start_sector, request->sectors_count, 0); 
+	scsi_command_t *command = scsi_create_read_command(devnode, request->start_sector, request->sectors_count, 0); 
 	if (!command) return -ENOMEM;
 
 	int ret = iobuf_dup(&command->iobuf, &request->iobuf);
@@ -80,11 +78,11 @@ static int cdrom_ioctl(block_device_t *block_device, long req, void *arg) {
 	if (block_device_is_unplugged(block_device)) {
 		return -ENXIO;
 	}
-	scsi_properties_t *device = container_of(block_device->device.devnode, scsi_properties_t, devnode);
-	cdrom_disk_t *disk      = block_device->private;
+	cdrom_disk_t *disk            = block_device->private;
+	scsi_properties_t *properties = disk->devnode->properties;
 	switch (req) {
 	case DEVICE_GET_INFO:
-		return safe_copy_auto_to(arg, &device->info);
+		return safe_copy_auto_to(arg, &properties->info);
 	case CDROM_EJECT:
 	case CDROM_LOCK:
 	case CDROM_UNLOCK:
@@ -109,12 +107,11 @@ static block_ops_t cdrom_ops = {
 };
 
 static int cdrom_probe(devnode_t *devnode) {
-	scsi_properties_t *device = devnode->properties;
-	return device->type == SCSI_INQUIRY_PERIPHERAL_TYPE_MMC5;
+	scsi_properties_t *properties = devnode->properties;
+	return properties->type == SCSI_INQUIRY_PERIPHERAL_TYPE_MMC5;
 }
 
 static int cdrom_attach(devnode_t *devnode) {
-	scsi_properties_t *device = devnode->properties;
 	cdrom_disk_t *disk = devnode->private;
 
 	// send READ TOC and see size of the cdrom
@@ -125,7 +122,7 @@ static int cdrom_attach(devnode_t *devnode) {
 		.format = SCSI_READ_TOC_FORMAT_FORMATED_TOC,
 		.allocation_length = scsi_uint16_to_data16(sizeof(read_toc_data)),
 	};
-	scsi_command_t *command = scsi_create_command(device, &read_toc_cmd, sizeof(read_toc_cmd));
+	scsi_command_t *command = scsi_create_command(devnode, &read_toc_cmd, sizeof(read_toc_cmd));
 	if (!command) return -ENOMEM;
 	iobuf_init_continuous(&command->iobuf, &read_toc_data, sizeof(read_toc_data));
 
@@ -155,7 +152,7 @@ static int cdrom_attach(devnode_t *devnode) {
 	}
 
 	// try read capacity (only supported on data disks)
-	ret = scsi_read_capacity(device, &sector_size, &sectors_count);
+	ret = scsi_read_capacity(devnode, &sector_size, &sectors_count);
 	if (ret == -ENOMEM) return ret;
 
 	disk->block_device = block_device_allocate();

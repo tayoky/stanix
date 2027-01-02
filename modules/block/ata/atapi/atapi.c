@@ -11,6 +11,7 @@
 typedef struct atapi_disk {
 	ata_common_ident_t common_ident;
 	size_t packet_length;
+	devnode_t *child;
 } atapi_disk_t;
 
 static int atapi_probe(devnode_t *devnode) {
@@ -48,7 +49,9 @@ static int atapi_attach(devnode_t *devnode) {
 
 	// spawn SCSI
 	// TODO : scsi_destroy_device on bus_child_deleted
-	if (!scsi_create_device(devnode)) return -ENOMEM;
+	disk->child = scsi_create_device(devnode);
+	if (!disk->child) return -ENOMEM;
+	bus_publish_child(devnode, disk->child);
 	return 0;
 }
 
@@ -62,8 +65,8 @@ static void atapi_command_finish(ioreq_t *ioreq, void *data) {
 }
 
 static int atapi_submit_scsi_command(devnode_t *devnode, devnode_t *child, scsi_command_t *command) {
-	(void)child;
 	atapi_disk_t *disk = devnode->private;
+	kassert(child == disk->child);
 
 	if (command->data_length > disk->packet_length) {
 		// the command is too big

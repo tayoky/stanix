@@ -14,6 +14,7 @@
 #define PS2_MOUSE_SET_RATE 0xF3
 
 typedef struct ps2_mouse {
+	devnode_t *devnode;
 	input_device_t *input_device;
 	resource_t *irq_resource;
 	void *handler_handle;
@@ -24,18 +25,18 @@ typedef struct ps2_mouse {
 	int x;
 } ps2_mouse_t;
 
-static int ps2_mouse_set_rate(ps2_dev_t *ps2_dev, int rate) {
-	if (ps2_send_command(ps2_dev, PS2_MOUSE_SET_RATE) != PS2_ACK) return -EIO;
-	if (ps2_send_command(ps2_dev, rate) != PS2_ACK) return -EIO;
+static int ps2_mouse_set_rate(devnode_t *devnode, int rate) {
+	if (ps2_send_command(devnode, PS2_MOUSE_SET_RATE) != PS2_ACK) return -EIO;
+	if (ps2_send_command(devnode, rate) != PS2_ACK) return -EIO;
 	return 0;
 }
 
 static void ps2_mouse_handler(registers_t *registers, void *data) {
 	(void)registers;
 	ps2_mouse_t *mouse = data;
-	ps2_dev_t *ps2_dev = container_of(mouse->input_device->device.devnode, ps2_dev_t, devnode);
+	devnode_t *devnode = mouse->devnode;
 	
-	uint8_t b = ps2_read(ps2_dev);
+	uint8_t b = ps2_read(devnode);
 	switch (mouse->packet++) {
 	case 0:
 		if (!(b & 0x08)) {
@@ -113,24 +114,23 @@ static void ps2_mouse_handler(registers_t *registers, void *data) {
 }
 
 static int ps2_mouse_probe(devnode_t *devnode) {
-	ps2_dev_t *ps2_dev = devnode->properties;
-	if (devnode->type != BUS_PS2) return 0;
-	if (ps2_dev->device_id[0]) return 0;
+	ps2_properties_t *properties = devnode->properties;
+	if (properties->device_id[0]) return 0;
 	kdebugf("found ps2 mouse on port\n");
 	return 1;
 }
 
 static int ps2_mouse_attach(devnode_t *devnode) {
-	ps2_dev_t *ps2_dev = devnode->properties;
 	ps2_mouse_t *mouse = devnode->private;
+	mouse->devnode = devnode;
 
 	// first do a reset
-	if (ps2_reset(ps2_dev) < 0) {
+	if (ps2_reset(devnode) < 0) {
 		kinfof("mouse reset failed\n");
 		return -EIO;
 	}
 
-	if (ps2_send_command(ps2_dev, PS2_ENABLE_SCANNING) != PS2_ACK) {
+	if (ps2_send_command(devnode, PS2_ENABLE_SCANNING) != PS2_ACK) {
 		kinfof("error while enabling scanning\n");
 		return -EIO;
 	}

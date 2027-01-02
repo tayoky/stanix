@@ -187,7 +187,7 @@ static size_t pci_parse_bar(devnode_t *devnode, int bar) {
 	if (request.align < minimum_align) request.align = minimum_align;
 	request.flags = pci_bar_resource_type(bar_value);
 	
-	bus_add_resource_desc(&properties->devnode, &request, PCI_RID_BAR(bar));
+	bus_add_resource_desc(devnode, &request, PCI_RID_BAR(bar));
 finish:
 	return is_64bits ? 2 : 1;
 }
@@ -231,7 +231,7 @@ static void pci_parse_msi(devnode_t *devnode) {
 		.align = interrupts_count,
 		.flags = RESOURCE_IRQ,
 	};
-	bus_add_resource_desc(&properties->devnode, &request, PCI_RID_MSI);
+	bus_add_resource_desc(devnode, &request, PCI_RID_MSI);
 }
 
 static void pci_set_msi(devnode_t *devnode, resource_t *resource) {
@@ -265,7 +265,7 @@ static void pci_parse_capabilities(devnode_t *devnode) {
 		current = pci_addr_config_read8(&properties->addr, current + 1) & ~3U;
 	}
 	if (properties->msi_offset) {
-		pci_parse_msi(properties);
+		pci_parse_msi(devnode);
 	}
 }
 
@@ -299,8 +299,9 @@ static void pci_create_child(devnode_t *pci_bus, pci_addr_t *addr) {
 	}
 
 	// discover irq line
-	bus_add_size_resource_desc(&pci_properties->devnode, 1, RESOURCE_IRQ, PCI_RID_IRQ_LINE);
+	bus_add_size_resource_desc(child, 1, RESOURCE_IRQ, PCI_RID_IRQ_LINE);
 
+	bus_publish_child(pci_bus, child);
 }
 
 static void pci_scan_bus(devnode_t *pci_bus, uint8_t bus);
@@ -390,6 +391,12 @@ static driver_t pci_driver = {
 	.allocate_resource = pci_allocate_resource,
 };
 
+bool pci_is_pci_device(devnode_t *devnode) {
+	if (!devnode->parent || !devnode->parent->devclass) return false;
+	// verify the device is on a pci bus
+	return devnode->parent->devclass == pci_driver.devclass;
+}
+
 int init_pci(int argc, char **argv) {
 	(void)argc;
 	(void)argv;
@@ -397,7 +404,8 @@ int init_pci(int argc, char **argv) {
 	driver_register(&pci_driver);
 
 	// hardly add pci as child to root
-	bus_add_child(bus_get_root(), NULL, "pci", UNIT_ALLOCATE);
+	devnode_t *bus = bus_add_child(bus_get_root(), NULL, "pci", UNIT_ALLOCATE);
+	bus_publish_child(bus_get_root(), bus);
 
 	EXPORT(pci_addr_config_read32)
 	EXPORT(pci_addr_config_read16)
@@ -405,6 +413,7 @@ int init_pci(int argc, char **argv) {
 	EXPORT(pci_addr_config_write32)
 	EXPORT(pci_addr_config_write16)
 	EXPORT(pci_addr_config_write8)
+	EXPORT(pci_is_pci_device)
 	return 0;
 }
 
@@ -416,6 +425,7 @@ int fini_pci() {
 	UNEXPORT(pci_addr_config_write32)
 	UNEXPORT(pci_addr_config_write16)
 	UNEXPORT(pci_addr_config_write8)
+	UNEXPORT(pci_is_pci_device)
 	return 0;
 }
 

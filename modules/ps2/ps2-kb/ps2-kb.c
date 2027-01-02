@@ -15,6 +15,7 @@
 #define PS2_KEYBOARD_SET_SCANCODE 0xF0
 
 typedef struct ps2_kb {
+	devnode_t *devnode;
 	input_device_t *input_device;
 	resource_t *irq_resource;
 	void *handler_handle;
@@ -24,9 +25,9 @@ typedef struct ps2_kb {
 static void ps2_kb_handler(registers_t *registers, void *data) {
 	(void)registers;
 	ps2_kb_t *keyboard = data;
-	ps2_dev_t *ps2_dev = container_of(keyboard->input_device->device.devnode, ps2_dev_t, devnode);
+	devnode_t *devnode = keyboard->devnode;
 
-	uint8_t scancode = ps2_read(ps2_dev);
+	uint8_t scancode = ps2_read(devnode);
 
 	if (scancode == 0xE0) {
 		keyboard->extended = 1;
@@ -54,9 +55,9 @@ static void ps2_kb_handler(registers_t *registers, void *data) {
 	keyboard->extended = 0;
 }
 
-static int ps2_kb_set_scancode(ps2_dev_t *ps2_dev, int scancode) {
-	if (ps2_send_command(ps2_dev, PS2_KEYBOARD_SET_SCANCODE) != PS2_ACK) goto error;
-	if (ps2_send_command(ps2_dev, scancode) != PS2_ACK) goto error;
+static int ps2_kb_set_scancode(devnode_t *devnode, int scancode) {
+	if (ps2_send_command(devnode, PS2_KEYBOARD_SET_SCANCODE) != PS2_ACK) goto error;
+	if (ps2_send_command(devnode, scancode) != PS2_ACK) goto error;
 	return 0;
 
 error:
@@ -64,10 +65,10 @@ error:
 	return -EIO;
 }
 
-static int ps2_kb_get_scancode(ps2_dev_t *ps2_dev) {
-	if (ps2_send_command(ps2_dev, PS2_KEYBOARD_SET_SCANCODE) != PS2_ACK) goto error;
-	if (ps2_send_command(ps2_dev, 0) != PS2_ACK) goto error;
-	return ps2_read(ps2_dev);
+static int ps2_kb_get_scancode(devnode_t *devnode) {
+	if (ps2_send_command(devnode, PS2_KEYBOARD_SET_SCANCODE) != PS2_ACK) goto error;
+	if (ps2_send_command(devnode, 0) != PS2_ACK) goto error;
+	return ps2_read(devnode);
 
 error:
 	kdebugf("error while reading scancode\n");
@@ -75,10 +76,8 @@ error:
 }
 
 static int ps2_kb_probe(devnode_t *devnode) {
-	ps2_dev_t *ps2_dev = devnode->properties;
-	if (devnode->type != BUS_PS2) return 0;
-
-	switch (ps2_dev->device_id[0]) {
+	ps2_properties_t *properties = devnode->properties;
+	switch (properties->device_id[0]) {
 	case 0xAB:
 	case 0xAC:
 	case -1:
@@ -90,27 +89,27 @@ static int ps2_kb_probe(devnode_t *devnode) {
 }
 
 static int ps2_kb_attach(devnode_t *devnode) {
-	ps2_dev_t *ps2_dev   = devnode->properties;
 	ps2_kb_t *keyboard = devnode->private;
+	keyboard->devnode = devnode;
 
 	// reset the device
-	if (ps2_reset(ps2_dev) < 0) {
+	if (ps2_reset(devnode) < 0) {
 		kinfof("ps2 : keyboard reset failed\n");
 		return -EIO;
 	}
 
 	// set scancode 2 and keep it if translation enabled
-	if (ps2_kb_set_scancode(ps2_dev, 2) < 0) return -EIO;
-	int scancode = ps2_kb_get_scancode(ps2_dev);
+	if (ps2_kb_set_scancode(devnode, 2) < 0) return -EIO;
+	int scancode = ps2_kb_get_scancode(devnode);
 	if (scancode < 0) return -EIO;
 	if (scancode == 0x41) {
 		kdebugf("ps2 : using translation\n");
 	} else {
 		// translation not enabled so set scancode 1
-		if (ps2_kb_set_scancode(ps2_dev, 1) < 0) return -EIO;
+		if (ps2_kb_set_scancode(devnode, 1) < 0) return -EIO;
 
 		// check it's actually using scancode 1
-		int scancode = ps2_kb_get_scancode(ps2_dev);
+		int scancode = ps2_kb_get_scancode(devnode);
 		if (scancode < 0) return -EIO;
 		if (scancode != 1) {
 			kdebugf("ps2 : device do not support scancode set 1\n");
@@ -118,7 +117,7 @@ static int ps2_kb_attach(devnode_t *devnode) {
 		}
 	}
 
-	if (ps2_send_command(ps2_dev, PS2_ENABLE_SCANNING) != PS2_ACK) {
+	if (ps2_send_command(devnode, PS2_ENABLE_SCANNING) != PS2_ACK) {
 		kdebugf("ps2 : error while enabling scanning\n");
 		return -EIO;
 	}

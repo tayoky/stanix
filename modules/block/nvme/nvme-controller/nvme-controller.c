@@ -111,7 +111,7 @@ typedef struct nvme_controller {
 	resource_t *mmio;
 	resource_t *irq_line;
 	resource_t *msi;
-	nvme_device_t *device;
+	devnode_t *child;
 	volatile nvme_regs_t *regs;
 	void *irq_handler;
 	size_t dstrd;
@@ -410,9 +410,9 @@ static int nvme_controller_disable(nvme_controller_t *controller) {
 	return nvme_controller_wait_ready(controller, 0);
 }
 
-static int nvme_controller_submit_command(devnode_t *devnode, nvme_device_t *device, nvme_command_t *command) {
-	(void)device;
+static int nvme_controller_submit_command(devnode_t *devnode, devnode_t *child, nvme_command_t *command) {
 	nvme_controller_t *controller = devnode->private;
+	kassert(child == controller->child);
 
 	if (!(command->flags & NVME_CMD_ADMIN)) {
 		// we currently only support admin commands
@@ -492,9 +492,10 @@ static int nvme_controller_attach(devnode_t *devnode) {
 	ret = nvme_controller_enable(controller);
 	if (ret < 0) goto free_admin_qpair;
 
-	controller->device = nvme_create_device(devnode, &version, &capabilities);
-	if (IS_ERR(controller->device)) {
-		ret = PTR2ERR(controller->device);
+	// TODO : call nvme_destroy_device in bus_child_deleted when we get it
+	controller->child = nvme_create_device(devnode, &version, &capabilities);
+	if (IS_ERR(controller->child)) {
+		ret = PTR2ERR(controller->child);
 free_admin_qpair:
 		nvme_controller_free_qpair(controller, controller->admin_qpair);
 unregister_handler:
@@ -509,12 +510,13 @@ free_mmio_resource:
 		device_release_resource(devnode, controller->mmio);
 		return ret;
 	}
+	bus_publish_child(devnode, controller->child);
 	return 0;
 }
 
 static void nvme_controller_detach(devnode_t *devnode) {
 	nvme_controller_t *controller = devnode->private;
-	nvme_device_destroy(controller->device);
+	bus_delete_children(devnode);
 	nvme_controller_free_qpair(controller, controller->admin_qpair);
 	if (controller->msi) {
 		device_release_resource(devnode, controller->msi);

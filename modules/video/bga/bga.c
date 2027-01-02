@@ -125,7 +125,7 @@ static trm_ops_t bga_ops = {
 
 static int bga_probe(devnode_t *devnode) {
 	pci_properties_t *properties = devnode->properties;
-	if (devnode->type != BUS_PCI) return 0;
+	if (!pci_is_pci_device(devnode)) return 0;
 	if (properties->class == 0x03 && properties->subclass == 0x00 && properties->vendor_id == 0x1234 && properties->device_id == 0x1111) {
 		kdebugf("found BGA card\n");
 		return 1;

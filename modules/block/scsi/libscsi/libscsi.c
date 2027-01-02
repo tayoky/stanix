@@ -190,13 +190,13 @@ static void scsi_inquiry_str2str(char *dest, const char *src, size_t src_size) {
 	dest[src_size] = '\0';
 }
 
-scsi_properties_t *scsi_create_device(devnode_t *bus) {
+devnode_t *scsi_create_device(devnode_t *bus) {
 	scsi_properties_t *properties = kmalloc(sizeof(scsi_properties_t));
 	if (!properties) return NULL;
 	memset(properties, 0, sizeof(scsi_properties_t));
 	
 
-	devnode_t *child = bus_add_child(bus, &device->devnode, NULL, UNIT_NONE);
+	devnode_t *child = bus_add_child(bus, properties, NULL, UNIT_NONE);
 	if (!child) {
 		kfree(properties);
 		return NULL;
@@ -227,14 +227,14 @@ error:
 		goto error;
 	}
 
-	scsi_inquiry_str2str(propeties->info.product,  ident.product, sizeof(ident.product));
-	scsi_inquiry_str2str(propeties->info.vendor,   ident.vendor, sizeof(ident.vendor));
-	scsi_inquiry_str2str(propeties->info.firmware, ident.product_revision, sizeof(ident.product_revision));
-	scsi_inquiry_str2str(propeties->info.serial,   ident.serial, sizeof(ident.serial));
+	scsi_inquiry_str2str(properties->info.product,  ident.product, sizeof(ident.product));
+	scsi_inquiry_str2str(properties->info.vendor,   ident.vendor, sizeof(ident.vendor));
+	scsi_inquiry_str2str(properties->info.firmware, ident.product_revision, sizeof(ident.product_revision));
+	scsi_inquiry_str2str(properties->info.serial,   ident.serial, sizeof(ident.serial));
 
-	kinfof("found SCSI device %hhx(%s), vendor %s product %s\n", ident.peripheral, scsi_peripheral2str(ident.peripheral), propeties->info.vendor, propeties->info.product);
+	kinfof("found SCSI device %hhx(%s), vendor %s product %s\n", ident.peripheral, scsi_peripheral2str(ident.peripheral), properties->info.vendor, properties->info.product);
 
-	propeties->type = ident.peripheral & SCSI_INQUIRY_PERIPHERAL_TYPE;
+	properties->type = ident.peripheral & SCSI_INQUIRY_PERIPHERAL_TYPE;
 	return child;
 }
 

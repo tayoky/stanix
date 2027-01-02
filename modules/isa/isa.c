@@ -60,7 +60,7 @@ static int isa_probe(devnode_t *devnode) {
 	// there are two cases
 	// we can be hardcoded in root
 	// or found through a PCI to ISA bridge
-	if (devnode->type != BUS_PCI) {
+	if (!pci_is_pci_device(devnode)) {
 		// child of root (hardcoded)
 		return 1;
 	}
